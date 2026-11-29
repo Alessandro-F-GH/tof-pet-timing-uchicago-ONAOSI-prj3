@@ -148,6 +148,7 @@ def _plot(path, record, reference, view_ns):
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=160)
+    fig.savefig(path.with_suffix('.pdf'), dpi=160)
     plt.close(fig)
 
 
@@ -166,6 +167,8 @@ def main():
     p.add_argument("--residual", choices=("corrected", "led"), default="corrected",
                    help="Choose tail events by ML-corrected or LED residual")
     p.add_argument("--tail-fraction", type=float, default=0.002)
+    p.add_argument("--selection", choices=("percentile", "tukey"), default="percentile")
+    p.add_argument("--iqr-multiplier", type=float, default=3.0)
     p.add_argument("--max-events", type=int, default=12)
     p.add_argument("--view-ns", type=float, default=15)
     p.add_argument("--seed", type=int, default=42)
@@ -205,6 +208,21 @@ def main():
     tail_count = max(1, int(np.ceil(len(common) * args.tail_fraction)))
     chosen_ids = common[ordered[:min(tail_count, args.max_events)]]
     typical_ids = common[scored <= np.median(scored)]
+    if args.selection == "tukey":
+        from waveform_analysis.scripts.analyze_energy_timing_correlation import tukey
+        points = np.array([[ep[int(e)][residual_index], tp[int(e)][residual_index]]
+                           for e in common], dtype=float)
+        if not np.isfinite(points).all():
+            raise ValueError("Nonfinite paired residuals")
+        _, flags = tukey(points, args.iqr_multiplier)
+        mask = flags.any(axis=1)
+        tail_count = int(mask.sum())
+        if not tail_count:
+            raise ValueError("No Tukey outliers found")
+        chosen_ids = common[ordered[mask[ordered]][:args.max_events]]
+        typical_ids = common[(~mask) & (scored <= np.median(scored))]
+        if not len(typical_ids):
+            typical_ids = common[~mask]
     reference_id = int(np.random.default_rng(args.seed).choice(typical_ids))
     selected_ids = {int(event) for event in chosen_ids} | {reference_id}
 
@@ -321,6 +339,8 @@ def main():
         "selection_residual": args.residual,
         "tail_channel": args.tail_channel,
         "tail_fraction": args.tail_fraction,
+        "selection": args.selection,
+        "iqr_multiplier": args.iqr_multiplier,
         "paired_events": len(common),
         "tail_events": tail_count,
         "plotted_events": len(chosen_ids),
