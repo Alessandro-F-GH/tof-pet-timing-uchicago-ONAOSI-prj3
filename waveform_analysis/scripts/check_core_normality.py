@@ -206,7 +206,10 @@ def run(args):
             ax=hax[i,j]
             # Fixed physical histogram edges within each channel/board.
             values=np.r_[data["led"][core,j],data["ml"][core,j]]
-            edges=np.linspace(values.min(),values.max(),121)
+            bin_width=10.0 if channel=="energy" else 5.0
+            lo=np.floor(values.min()/bin_width)*bin_width
+            hi=np.ceil(values.max()/bin_width)*bin_width
+            edges=np.arange(lo,hi+0.5*bin_width,bin_width)
             for key,label,color in (("led","LED","tab:blue"),("ml","ML Wide","tab:orange")):
                 x=data[key][core,j]
                 d=describe(x,cfg,args.seed)
@@ -219,14 +222,14 @@ def run(args):
                 # Compute directly to avoid reliance on output key names.
                 centered=data[key][:,j]-data[key][:,j].mean()
                 rr[f"{key}_outlier_variance_share"]=float(np.sum(centered[union]**2)/np.sum(centered**2))
-                ax.hist(x,bins=edges,density=True,histtype="step",color=color,label=label)
+                ax.hist(x,bins=edges,density=False,histtype="step",color=color,label=label)
                 print(f"{board} {channel} {label} | core RMSE={d['rmse_ps']:.3f} | "
                       f"CTR={d['ctr_ps']:.3f} | AD={d['anderson_darling']:.3f} | "
                       f"CTR/(2.355 sigma)={d['ctr_over_gaussian_fwhm']:.4f}",flush=True)
             rr["full_rmse_relative_reduction"]=1-rr["ml_full_rmse_ps"]/rr["led_full_rmse_ps"]
             rr["core_rmse_relative_reduction"]=1-rr["ml_core_rmse_ps"]/rr["led_core_rmse_ps"]
             rmse_rows.append(rr)
-            ax.set(title=f"{board} {channel}",xlabel="Residual [ps]",ylabel="Density")
+            ax.set(title=f"{board} {channel}",xlabel="Residual [ps]",ylabel=f"Events / {bin_width:g} ps")
             ax.legend();ax.grid(alpha=.2)
     write_csv(out/"core_normality.csv",rows)
     write_csv(out/"rmse_comparison.csv",rmse_rows)
