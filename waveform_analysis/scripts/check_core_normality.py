@@ -147,7 +147,7 @@ def run(args):
     out=args.output_dir
     out.mkdir(parents=True,exist_ok=True)
     scatter, sax=plt.subplots(2,2,figsize=(9,9),sharex=True,sharey=True)
-    scatter.subplots_adjust(left=.15,right=.97,bottom=.13,top=.98,wspace=.05,hspace=.05)
+    scatter.subplots_adjust(left=.15,right=.97,bottom=.10,top=.98,wspace=.05,hspace=.05)
     hist,hax=plt.subplots(2,2,figsize=(10,7),constrained_layout=True)
     rows,rmse_rows,outlier_rows=[],[],[]
     boards=[]
@@ -213,7 +213,7 @@ def run(args):
             ax.set(xlim=(-limit,limit),ylim=(-limit,limit),aspect="equal",
                    xlabel="",ylabel="")
             ax.text(.035,.965,f"{board} — {'LED' if key=='led' else 'ML Wide'}",
-                    transform=ax.transAxes,ha="left",va="top",fontsize=11)
+                    transform=ax.transAxes,ha="left",va="top",fontsize=14)
             ax.grid(alpha=.15)
             ticks=np.arange(-limit,limit+1,500)
             ax.set_xticks(ticks)
@@ -221,6 +221,7 @@ def run(args):
             from matplotlib.ticker import FuncFormatter
             ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v/1000:g}"))
             ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v/1000:g}"))
+            ax.tick_params(axis="both",labelsize=12)
             ax.label_outer()
         for j,(channel,path) in enumerate(zip(("energy","timing"),paths)):
             cfg=resolve_run_config(path)["fit"]
@@ -256,10 +257,10 @@ def run(args):
     write_csv(out/"core_normality.csv",rows)
     write_csv(out/"rmse_comparison.csv",rmse_rows)
     write_csv(out/"outlier_statistics.csv",outlier_rows)
-    scatter.supxlabel("Energy residual [ns]",y=.05,fontsize=11)
+    scatter.supxlabel("Energy residual [ns]",y=.047,fontsize=14)
     scatter.supylabel("Timing residual [ns]",x=.018,fontsize=11)
     handles,labels=sax[0,0].get_legend_handles_labels()
-    scatter.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,.005),ncol=3,frameon=False,fontsize=9)
+    scatter.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,.005),ncol=3,frameon=False,fontsize=11)
     save(scatter,out,"residual_scatter")
     save(hist,out,"core_distributions")
     print("AD critical values are nominal: the LED-based core selection is not part of the standard normality null calibration.",flush=True)
