@@ -205,8 +205,12 @@ def run(args):
             ax.text(.035,.965,f"{board} — {'LED' if key=='led' else 'ML Wide'}",
                     transform=ax.transAxes,ha="left",va="top",fontsize=11)
             ax.grid(alpha=.15)
-            ax.set_xticks(np.arange(-limit,limit+1,1000))
-            ax.set_yticks(np.arange(-limit,limit+1,1000))
+            ticks=np.arange(-limit,limit+1,500)
+            ax.set_xticks(ticks)
+            ax.set_yticks(ticks)
+            from matplotlib.ticker import FuncFormatter
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v/1000:g}"))
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v/1000:g}"))
             ax.label_outer()
         for j,(channel,path) in enumerate(zip(("energy","timing"),paths)):
             cfg=resolve_run_config(path)["fit"]
@@ -242,8 +246,8 @@ def run(args):
     write_csv(out/"core_normality.csv",rows)
     write_csv(out/"rmse_comparison.csv",rmse_rows)
     write_csv(out/"outlier_statistics.csv",outlier_rows)
-    scatter.supxlabel("Energy residual [ps]",y=.065,fontsize=11)
-    scatter.supylabel("Timing residual [ps]",x=.025,fontsize=11)
+    scatter.supxlabel("Energy residual [ns]",y=.065,fontsize=11)
+    scatter.supylabel("Timing residual [ns]",x=.025,fontsize=11)
     handles,labels=sax[0,0].get_legend_handles_labels()
     scatter.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,.005),ncol=3,frameon=False,fontsize=9)
     save(scatter,out,"residual_scatter")
