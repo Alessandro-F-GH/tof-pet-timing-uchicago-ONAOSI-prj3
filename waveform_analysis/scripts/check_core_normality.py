@@ -154,7 +154,13 @@ def run(args):
     for board in ("UC","FBK"):
         paths=[getattr(args,board.lower()+"_"+c+"_run") for c in ("energy","timing")]
         data=paired_board(*paths)
-        fences,flags=tukey(data["led"],args.iqr_multiplier)
+        fences,_=tukey(data["led"],args.iqr_multiplier)
+        # Derive a single absolute interval from LED energy quartiles;
+        # classify each channel separately, without a diagonal constraint.
+        for field in ("q1_ps","q3_ps","iqr_ps","low_ps","high_ps"):
+            fences[field]=[fences[field][0]]*2
+        lo,hi=fences["low_ps"][0],fences["high_ps"][0]
+        flags=(data["led"]<lo)|(data["led"]>hi)
         boards.append((board,paths,data,fences,flags))
     # Common physical axis limits across boards and LED/ML.
     limit=args.gate_ps
@@ -175,6 +181,7 @@ def run(args):
         offsets=np.asarray(getattr(args,board.lower()+"_offsets_ps"),float)
         estimate=background_estimate(data,fences,flags,args.gate_ps,offsets)
         row=dict(board=board,matched=data["matched"],core=int(core.sum()),
+                 fence_reference="energy_led",iqr_multiplier=args.iqr_multiplier,
                  energy_only=int((flags[:,0]&~flags[:,1]).sum()),
                  timing_only=int((flags[:,1]&~flags[:,0]).sum()),
                  shared=int(shared.sum()),union=int(union.sum()),
@@ -183,9 +190,12 @@ def run(args):
                  timing_low_ps=fences["low_ps"][1],timing_high_ps=fences["high_ps"][1],
                  **estimate)
         for key in ("led","ml"):
-            for label,mask in (("union",union),("shared",shared),("core",core)):
+            for label,mask in (("union",union),("shared",shared),("core",core),
+                               ("energy_selected",flags[:,0]),("timing_selected",flags[:,1])):
                 x=data[key][mask]
                 row[f"{key}_{label}_rho"]=float(np.corrcoef(x.T)[0,1]) if len(x)>2 else None
+        row["shared_given_energy"]=float(shared.sum()/flags[:,0].sum()) if flags[:,0].any() else None
+        row["shared_given_timing"]=float(shared.sum()/flags[:,1].sum()) if flags[:,1].any() else None
         outlier_rows.append(row)
         print(f"{board} | matched={data['matched']} | shared={shared.sum()} | union={union.sum()} | "
               f"estimated random fraction={estimate['estimated_random_fraction']:.6f}",flush=True)
@@ -266,7 +276,7 @@ def main():
         p.add_argument(f"--{board}-offsets-ps",type=float,nargs=2,default=(0.,0.),
                        metavar=("ENERGY","TIMING"),help="Raw LED calibration offsets for uniform-background approximation")
     p.add_argument("--output-dir",type=Path,required=True)
-    p.add_argument("--iqr-multiplier",type=float,default=2)
+    p.add_argument("--iqr-multiplier",type=float,default=3,help="Common interval from LED energy quartiles")
     p.add_argument("--gate-ps",type=float,default=2000)
     p.add_argument("--seed",type=int,default=42)
     p.add_argument("--waveforms",action="store_true",help="Also plot a shared outlier and the core waveform envelope")
