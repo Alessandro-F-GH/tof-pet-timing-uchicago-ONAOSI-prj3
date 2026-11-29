@@ -146,7 +146,8 @@ def waveform_example(board, paths, data, flags, args, out):
 def run(args):
     out=args.output_dir
     out.mkdir(parents=True,exist_ok=True)
-    scatter, sax=plt.subplots(2,2,figsize=(10,8),constrained_layout=True)
+    scatter, sax=plt.subplots(2,2,figsize=(9,9),sharex=True,sharey=True)
+    scatter.subplots_adjust(left=.12,right=.96,bottom=.15,top=.95,wspace=.10,hspace=.12)
     hist,hax=plt.subplots(2,2,figsize=(10,7),constrained_layout=True)
     rows,rmse_rows,outlier_rows=[],[],[]
     boards=[]
@@ -156,8 +157,12 @@ def run(args):
         fences,flags=tukey(data["led"],args.iqr_multiplier)
         boards.append((board,paths,data,fences,flags))
     # Common physical axis limits across boards and LED/ML.
-    limit=max(float(np.max(np.abs(d[key]))) for _,_,d,_,_ in boards for key in ("led","ml"))
-    limit=np.ceil(limit/100)*100
+    limit=args.gate_ps
+    for board,_,data,_,_ in boards:
+        for key in ("led","ml"):
+            outside=np.any(np.abs(data[key])>limit,axis=1).sum()
+            if outside:
+                print(f"{board} {key}: {outside} events outside plotted ±{limit:g} ps; retained in statistics",flush=True)
     for i,(board,paths,data,fences,flags) in enumerate(boards):
         union=flags.any(axis=1)
         shared=flags.all(axis=1)
@@ -193,13 +198,15 @@ def run(args):
                       mincnt=1,cmap="viridis",norm=LogNorm(),rasterized=True)
             for mask,label,color,marker in ((shared,"Shared outliers","tab:red","o"),
                     (flags[:,0]&~flags[:,1],"Energy-only outliers","tab:orange","^"),
-                    (flags[:,1]&~flags[:,0],"Timing-only outliers","tab:purple","x")):
+                    (flags[:,1]&~flags[:,0],"Timing-only outliers","tab:orange","x")):
                 ax.scatter(data[key][mask,0],data[key][mask,1],s=12,c=color,marker=marker,label=label,alpha=.8)
             ax.set(xlim=(-limit,limit),ylim=(-limit,limit),aspect="equal",
                    title=f"{board} — {'LED' if key=='led' else 'ML Wide'}",
-                   xlabel="Energy residual [ps]",ylabel="Timing residual [ps]")
+                   xlabel="",ylabel="")
             ax.grid(alpha=.15)
-            if i==0 and k==0: ax.legend(fontsize=7,loc="upper left")
+            if i==1: ax.set_xlabel("Energy residual [ps]")
+            if k==0: ax.set_ylabel("Timing residual [ps]")
+            ax.label_outer()
         for j,(channel,path) in enumerate(zip(("energy","timing"),paths)):
             cfg=resolve_run_config(path)["fit"]
             rr=dict(board=board,channel=channel,n_full=data["matched"],n_core=int(core.sum()))
@@ -234,6 +241,8 @@ def run(args):
     write_csv(out/"core_normality.csv",rows)
     write_csv(out/"rmse_comparison.csv",rmse_rows)
     write_csv(out/"outlier_statistics.csv",outlier_rows)
+    handles,labels=sax[0,0].get_legend_handles_labels()
+    scatter.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,.025),ncol=3,frameon=False,fontsize=9)
     save(scatter,out,"residual_scatter")
     save(hist,out,"core_distributions")
     print("AD critical values are nominal: the LED-based core selection is not part of the standard normality null calibration.",flush=True)
