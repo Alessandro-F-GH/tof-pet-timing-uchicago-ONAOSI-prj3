@@ -6,6 +6,53 @@ import numpy as np
 import matplotlib.pyplot as plt
 from .analyze_energy_timing_correlation import read_predictions, tukey, moments, paired_board, variance_contribution, write_csv
 
+def residual_covariances(pred, led, ml, draws, rng):
+    """Cross-channel associations on a fixed, already matched core.
+
+    Bootstrap the same event indices for all terms of LED = correction + ML.
+    Covariances use the sample convention (ddof=1).
+    """
+    names = ("onishi", "wide", "wide_minus_onishi")
+    targets = ("timing_led", "timing_correction", "timing_ml")
+    energy = np.column_stack((pred[:, 0], pred[:, 1], pred[:, 1]-pred[:, 0]))
+    timing = np.column_stack((led[:, 2], pred[:, 2], ml[:, 2]))
+    values = np.column_stack((energy, timing))
+
+    def measures(v):
+        centered = v-v.mean(axis=0)
+        cov = centered.T @ centered / (len(v)-1)
+        cross = cov[:3, 3:]
+        scale = np.sqrt(np.outer(np.diag(cov)[:3], np.diag(cov)[3:]))
+        rho = np.divide(cross, scale, out=np.full_like(cross, np.nan), where=scale>0)
+        return np.stack((cross, rho))
+
+    point = measures(values)
+    boot = np.array([measures(values[rng.integers(len(values), size=len(values))])
+                     for _ in range(draws)])
+
+    def finite(v):
+        return float(v) if np.isfinite(v) else None
+
+    def ci(a):
+        a = a[np.isfinite(a)]
+        return np.quantile(a, [.025,.975]).tolist() if len(a)>=max(10,draws//2) else None
+
+    result = {}
+    for i, name in enumerate(names):
+        entry = {}
+        for j, target in enumerate(targets):
+            entry[target] = {
+                "covariance_ps2": finite(point[0,i,j]),
+                "covariance_ps2_ci95": ci(boot[:,0,i,j]),
+                "rho": finite(point[1,i,j]),
+                "rho_ci95": ci(boot[:,1,i,j]),
+            }
+        entry["covariance_identity_error_ps2"] = float(
+            point[0,i,0]-point[0,i,1]-point[0,i,2])
+        result[name] = entry
+    return result
+
+
 def compare_runs(paths, k, draws, rng):
     runs = [read_predictions(p) for p in paths]
     ids = np.intersect1d(np.intersect1d(runs[0][0], runs[1][0]), runs[2][0])
@@ -45,6 +92,12 @@ def compare_runs(paths, k, draws, rng):
             "rho_ci95":ci(boot[:,1,0]-boot[:,0,0]),
             "covariance_ps2":float(delta[1]),
             "covariance_ps2_ci95":ci(boot[:,1,1]-boot[:,0,1])}}
+    # Use a separate RNG stream so existing bootstrap outputs remain unchanged.
+    residual_rng = np.random.default_rng(rng.integers(0, 2**63))
+    for label, mask in (("led_core", ~lf.any(axis=1)),
+                        ("joint_core", ~(lf|mf).any(axis=1))):
+        summary["cores"][label]["cross_channel_residuals"] = residual_covariances(
+            pred[mask], led[mask], ml[mask], draws, residual_rng)
     # Fixed LED tails on the original wide-wide matched population.
     data=paired_board(paths[1],paths[2])
     _,flags=tukey(data["led"],k)
@@ -92,6 +145,23 @@ def main():
         out.mkdir(parents=True,exist_ok=True)
         (out/"summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
         write_csv(out/"correction_correlations.csv",rows)
+        residual_rows = []
+        for core, entry in summary["cores"].items():
+            for name, comparisons in entry["cross_channel_residuals"].items():
+                for target in ("timing_led", "timing_correction", "timing_ml"):
+                    m = comparisons[target]
+                    residual_rows.append({
+                        "core": core, "n": entry["n"], "energy_correction": name,
+                        "timing_quantity": target,
+                        "covariance_ps2": m["covariance_ps2"],
+                        "covariance_ps2_ci95_low": (m["covariance_ps2_ci95"] or [None,None])[0],
+                        "covariance_ps2_ci95_high": (m["covariance_ps2_ci95"] or [None,None])[1],
+                        "rho": m["rho"],
+                        "rho_ci95_low": (m["rho_ci95"] or [None,None])[0],
+                        "rho_ci95_high": (m["rho_ci95"] or [None,None])[1],
+                        "covariance_identity_error_ps2": comparisons["covariance_identity_error_ps2"],
+                    })
+        write_csv(out/"cross_channel_residuals.csv", residual_rows)
         plot(board,x,summary,out)
         print(board,json.dumps(summary,indent=2),flush=True)
 
