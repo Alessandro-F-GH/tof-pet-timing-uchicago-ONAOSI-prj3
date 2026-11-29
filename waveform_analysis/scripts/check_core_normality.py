@@ -147,7 +147,7 @@ def run(args):
     out=args.output_dir
     out.mkdir(parents=True,exist_ok=True)
     scatter, sax=plt.subplots(2,2,figsize=(9,9),sharex=True,sharey=True)
-    scatter.subplots_adjust(left=.11,right=.97,bottom=.10,top=.98,wspace=.05,hspace=.05)
+    scatter.subplots_adjust(left=.11,right=.97,bottom=.13,top=.98,wspace=.05,hspace=.05)
     hist,hax=plt.subplots(2,2,figsize=(10,7),constrained_layout=True)
     rows,rmse_rows,outlier_rows=[],[],[]
     boards=[]
@@ -246,7 +246,7 @@ def run(args):
     write_csv(out/"core_normality.csv",rows)
     write_csv(out/"rmse_comparison.csv",rmse_rows)
     write_csv(out/"outlier_statistics.csv",outlier_rows)
-    scatter.supxlabel("Energy residual [ns]",y=.065,fontsize=11)
+    scatter.supxlabel("Energy residual [ns]",y=.05,fontsize=11)
     scatter.supylabel("Timing residual [ns]",x=.025,fontsize=11)
     handles,labels=sax[0,0].get_legend_handles_labels()
     scatter.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,.005),ncol=3,frameon=False,fontsize=9)
@@ -266,7 +266,7 @@ def main():
         p.add_argument(f"--{board}-offsets-ps",type=float,nargs=2,default=(0.,0.),
                        metavar=("ENERGY","TIMING"),help="Raw LED calibration offsets for uniform-background approximation")
     p.add_argument("--output-dir",type=Path,required=True)
-    p.add_argument("--iqr-multiplier",type=float,default=3)
+    p.add_argument("--iqr-multiplier",type=float,default=2)
     p.add_argument("--gate-ps",type=float,default=2000)
     p.add_argument("--seed",type=int,default=42)
     p.add_argument("--waveforms",action="store_true",help="Also plot a shared outlier and the core waveform envelope")
