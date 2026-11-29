@@ -258,7 +258,7 @@ def run(args):
     write_csv(out/"rmse_comparison.csv",rmse_rows)
     write_csv(out/"outlier_statistics.csv",outlier_rows)
     scatter.supxlabel("Energy residual [ns]",y=.047,fontsize=14)
-    scatter.supylabel("Timing residual [ns]",x=.018,fontsize=14)
+    scatter.supylabel("Timing residual [ns]",x=.065,fontsize=14)
     handles,labels=sax[0,0].get_legend_handles_labels()
     scatter.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,.005),ncol=3,frameon=False,fontsize=11)
     save(scatter,out,"residual_scatter")
