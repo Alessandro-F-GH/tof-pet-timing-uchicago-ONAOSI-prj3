@@ -206,10 +206,7 @@ def run(args):
             cl=max(float(np.max(np.abs(d[q][~fl.any(axis=1)]))) for _,_,d,_,fl in boards for q in ("led","ml"))
             ax.hexbin(xy[:,0],xy[:,1],gridsize=70,extent=(-cl,cl,-cl,cl),
                       mincnt=1,cmap="viridis",norm=LogNorm(),rasterized=True)
-            for mask,label,color,marker in ((shared,"Shared outliers","tab:red","o"),
-                    (flags[:,0]&~flags[:,1],"Energy-only outliers","tab:orange","^"),
-                    (flags[:,1]&~flags[:,0],"Timing-only outliers","tab:orange","x")):
-                ax.scatter(data[key][mask,0],data[key][mask,1],s=12,c=color,marker=marker,label=label,alpha=.8)
+            ax.scatter(data[key][union,0],data[key][union,1],s=12,c="tab:red",marker="o",label="Outliers",alpha=.8)
             ax.set(xlim=(-limit,limit),ylim=(-limit,limit),aspect="equal",
                    xlabel="",ylabel="")
             ax.text(.035,.965,f"{board} — {'LED' if key=='led' else 'ML Wide'}",
@@ -260,7 +257,7 @@ def run(args):
     scatter.supxlabel("Energy residual [ns]",y=.047,fontsize=14)
     scatter.supylabel("Timing residual [ns]",x=.065,fontsize=14)
     handles,labels=sax[0,0].get_legend_handles_labels()
-    scatter.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,.005),ncol=3,frameon=False,fontsize=11)
+    scatter.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,.005),ncol=1,frameon=False,fontsize=11)
     save(scatter,out,"residual_scatter")
     save(hist,out,"core_distributions")
     print("AD critical values are nominal: the LED-based core selection is not part of the standard normality null calibration.",flush=True)
