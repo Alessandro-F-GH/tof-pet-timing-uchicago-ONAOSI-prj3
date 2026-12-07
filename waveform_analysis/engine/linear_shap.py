@@ -157,7 +157,7 @@ def explain_linear_shap_local(
         )
         if (destination / "summary.json").is_file() and not overwrite:
             old = json.loads((destination / "summary.json").read_text(encoding="utf-8"))
-            if old.get("plot_version") == 3 and old.get("settings") == {
+            if old.get("plot_version") == 4 and old.get("settings") == {
                 "events_per_group": events_per_group,
                 "extreme_margin": extreme_margin,
                 "group_samples": group_samples,
@@ -279,7 +279,7 @@ def explain_linear_shap_local(
             writer.writerows(records)
         atomic_json(destination / "summary.json", {
             "method": "exact_interventional_linear_shap",
-            "plot_version": 3,
+            "plot_version": 4,
             "grouping": "sum_positive_and_negative_separately",
             "model": name,
             "background": "complete_prepared_development_mean",
@@ -328,12 +328,13 @@ def _global_mean_contributions(phi, group_samples, *, shared):
 
 
 def _plot_global_linear_shap(
-    path, *, time_ps, mean_waveform_mv, starts, group_samples,
+    path, *, time_ps, mean_waveform_mv, std_waveform_mv, starts, group_samples,
     mean_positive_ps, mean_negative_ps, model_name, n_events, window_name, mode=None,
 ):
     from waveform_analysis.reporting.attribution_plots import plot_global_attributions
     plot_global_attributions(
         Path(path).parent, time_ps=time_ps, mean_waveform_mv=mean_waveform_mv,
+        std_waveform_mv=std_waveform_mv,
         window_starts=starts, window_samples=group_samples,
         mean_positive_ps=mean_positive_ps, mean_negative_ps=mean_negative_ps,
         method_name="Linear SHAP", model_name=model_name, window_name=window_name, mode=mode,
@@ -441,9 +442,9 @@ def explain_linear_shap_global(
         normalization = getattr(blind, f"{family}_transform")
         if normalization is None:
             raise ValueError("Missing fitted waveform normalization")
-        mean_waveform_mv = np.asarray(
-            normalization.inverse(waveforms).mean(axis=0), np.float64
-        )
+        physical_waveforms = np.asarray(normalization.inverse(waveforms), np.float64)
+        mean_waveform_mv = physical_waveforms.mean(axis=0)
+        std_waveform_mv = physical_waveforms.std(axis=0)
         starts, positive, negative = _global_mean_contributions(
             phi, int(group_samples), shared=(name == "shared_linear_ridge"),
         )
@@ -452,6 +453,7 @@ def explain_linear_shap_global(
         _plot_global_linear_shap(
             destination / "global_importance.pdf",
             time_ps=time_ps, mean_waveform_mv=mean_waveform_mv,
+            std_waveform_mv=std_waveform_mv,
             starts=starts, group_samples=group_samples,
             mean_positive_ps=positive, mean_negative_ps=negative,
             model_name=name, n_events=len(indices),
@@ -463,6 +465,7 @@ def explain_linear_shap_global(
             event_id=np.asarray(blind.event_index[indices], dtype=np.int64),
             time_ps=time_ps,
             mean_waveform_mv=mean_waveform_mv,
+            std_waveform_mv=std_waveform_mv,
             background_mean_normalized=mean_pair,
             group_starts=starts,
             mean_positive_contribution_ps=positive,
@@ -494,7 +497,7 @@ def explain_linear_shap_global(
                     ])
         from waveform_analysis.reporting.attribution_plots import plot_metadata
         atomic_json(destination / "summary.json", {
-            "global_plot": plot_metadata(),
+            "global_plot": plot_metadata(has_dispersion=True),
             "method": "exact_interventional_linear_shap_global",
             "plot_version": 3,
             "model": name,

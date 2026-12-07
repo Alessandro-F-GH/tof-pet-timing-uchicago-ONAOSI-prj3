@@ -22,6 +22,7 @@ def load_saved(directory):
             if scores.ndim==2: scores=scores[:,None,:]
             p,n=np.maximum(scores,0).mean(axis=0),np.minimum(scores,0).mean(axis=0)
         args=dict(time_ps=a["time_ps"],mean_waveform_mv=a["mean_waveform_mv"],
+                  std_waveform_mv=a["std_waveform_mv"] if linear and "std_waveform_mv" in a else None,
                   window_starts=starts,window_samples=width,mean_positive_ps=p,
                   mean_negative_ps=n,method_name="Linear SHAP" if linear else "TSHAP",
                   model_name=summary.get("model",identity.get("model",summary.get("model_name",d.parent.name))),
@@ -34,7 +35,7 @@ def render_saved(directory, **scales):
     d=Path(directory)
     args,summary,_=load_saved(d)
     plot_global_attributions(d,**args,**scales)
-    summary["global_plot"]=plot_metadata()
+    summary["global_plot"]=plot_metadata(has_dispersion=args["std_waveform_mv"] is not None)
     summary["global_plot"]["scales"]=scales
     summary["plots"]=["global_importance.pdf","global_importance.png"]
     if "waveform_dispersion" in summary:

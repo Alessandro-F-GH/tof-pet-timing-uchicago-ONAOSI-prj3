@@ -2,11 +2,11 @@
 from pathlib import Path
 import numpy as np
 
-PLOT_STYLE = "signed-window-importance-v3-cividis-labels"
+PLOT_STYLE = "signed-window-importance-v4-gray-blue"
 
-def plot_metadata():
+def plot_metadata(*, has_dispersion=False):
     return {"style": PLOT_STYLE, "importance": "abs(mean_positive)+abs(mean_negative), averaged across overlapping windows",
-            "importance_units": "ps", "waveform_dispersion": "not displayed",
+            "importance_units": "ps", "waveform_dispersion": "pointwise mean +/- one population standard deviation in mV" if has_dispersion else "not displayed",
             "output_formats": ["PDF", "PNG"]}
 
 def window_importance(time_ps, starts, width, positive, negative):
@@ -42,8 +42,8 @@ def plot_global_attributions(destination, *, time_ps, mean_waveform_mv, window_s
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.collections import LineCollection
-    from matplotlib.colors import Normalize
+    from matplotlib.collections import LineCollection, PolyCollection
+    from matplotlib.colors import Normalize, LinearSegmentedColormap
     from matplotlib.cm import ScalarMappable
     t=np.asarray(time_ps,float)
     y=np.asarray(mean_waveform_mv,float)
@@ -53,7 +53,10 @@ def plot_global_attributions(destination, *, time_ps, mean_waveform_mv, window_s
         raise ValueError("Invalid mean waveforms")
     vmax=float(np.max(importance)) if importance_vmax is None else float(importance_vmax)
     norm=Normalize(0,vmax if vmax>0 else 1,clip=True)
-    cmap=plt.get_cmap("cividis")
+    cmap=LinearSegmentedColormap.from_list("gray_blue", ["#D0D0D0", "#08519C"])
+    sd=None if std_waveform_mv is None else np.asarray(std_waveform_mv,float)
+    if sd is not None and (sd.shape!=y.shape or not np.all(np.isfinite(sd)) or np.any(sd<0)):
+        raise ValueError("Invalid waveform standard deviations")
     with plt.rc_context({"font.family":"serif","font.size":10,"axes.labelsize":11,
                          "xtick.labelsize":10,"ytick.labelsize":10,"legend.fontsize":10,
                          "pdf.fonttype":42,"ps.fonttype":42}):
@@ -68,16 +71,30 @@ def plot_global_attributions(destination, *, time_ps, mean_waveform_mv, window_s
             for a,b in (("Cnn","CNN"),("Mlp","MLP"),("Rdst","RDST"),("Minirocket","MiniRocket"),("Multirocket","MultiRocket")):
                 model=model.replace(a,b)
             fig.suptitle(f"Global {method_name} — {model}",fontsize=14)
-            lo,hi=float(y.min()),float(y.max())
+            lo,hi=(float(y.min()),float(y.max())) if sd is None else (float((y-sd).min()),float((y+sd).max()))
             margin=max((hi-lo)*.06,1e-6)
             for k,ax in enumerate(axes[:2]):
                 points=np.column_stack((t/1000,y[k]))
                 seg=np.stack((points[:-1],points[1:]),axis=1)
                 valid=np.diff(t)<=1.5*dt
                 values=importance[0 if len(p)==1 else k]
-                coll=LineCollection(seg[valid],cmap=cmap,norm=norm,linewidths=3,
-                                    capstyle="round")
-                coll.set_array((.5*(values[:-1]+values[1:]))[valid])
+                segment_values=(.5*(values[:-1]+values[1:]))[valid]
+                if sd is not None:
+                    low,high=y[k]-sd[k],y[k]+sd[k]
+                    x=t/1000
+                    polygons=np.stack((
+                        np.column_stack((x[:-1],low[:-1])),
+                        np.column_stack((x[1:],low[1:])),
+                        np.column_stack((x[1:],high[1:])),
+                        np.column_stack((x[:-1],high[:-1])),
+                    ),axis=1)
+                    band=PolyCollection(polygons[valid],cmap=cmap,norm=norm,
+                                        edgecolors="none",alpha=.4,zorder=2)
+                    band.set_array(segment_values)
+                    ax.add_collection(band)
+                coll=LineCollection(seg[valid],cmap=cmap,norm=norm,linewidths=1.5,
+                                    capstyle="round",zorder=3)
+                coll.set_array(segment_values)
                 ax.add_collection(coll)
                 ax.set_ylim(waveform_ylim or (lo-margin,hi+margin))
                 ax.set_ylabel("Amplitude (mV)")
@@ -90,9 +107,9 @@ def plot_global_attributions(destination, *, time_ps, mean_waveform_mv, window_s
                     for left,right in parts:
                         center=(left+right)/2000
                         width=(right-left)/1000
-                        ax.bar(center,p[k,j],width=width*.95,color="#4c78a8",
+                        ax.bar(center,p[k,j],width=width*.95,color="#25854A",
                                label="Positive" if j==0 and left==parts[0][0] else None)
-                        ax.bar(center,n[k,j],width=width*.95,color="#e45756",
+                        ax.bar(center,n[k,j],width=width*.95,color="#D14949",
                                label="Negative" if j==0 and left==parts[0][0] else None)
                 ax.axhline(0,color=".4",linewidth=.7)
                 ax.set_ylabel(("Pair" if len(p)==1 else f"Detector {k+1}")+" contribution (ps)")
