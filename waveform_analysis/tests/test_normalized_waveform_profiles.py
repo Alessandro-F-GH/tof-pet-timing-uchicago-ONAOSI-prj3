@@ -1,7 +1,7 @@
 """Regression tests for waveform profiles stratified by saved teacher output."""
 import numpy as np
 
-from waveform_analysis.scripts.plot_normalized_waveforms_by_prediction import (
+from waveform_analysis.analysis.conditional_heatmaps.plot_normalized_waveforms_by_prediction import (
     group_moments, prediction_groups,
 )
 

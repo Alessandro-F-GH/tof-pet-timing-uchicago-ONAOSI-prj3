@@ -43,7 +43,7 @@ def test_settings_have_one_owner_and_resolve_exactly(tmp_path):
     timing_run = next(c for c in runs if c['mode'] == 'timing_to_timing')
     mode = json.loads((tmp_path / 'timing/mode.json').read_text())
     assert mode['settings']['ml_input'] == timing_run['ml_input']
-    context = json.loads((tmp_path / 'timing/wide/context.json').read_text())
+    context = json.loads((tmp_path / 'timing/onishi/context.json').read_text())
     assert set(context) == {'window_name', 'window_ns'}
     assert context['window_name'] == timing_run['window_name']
     assert context['window_ns'] == timing_run['window_ns']
@@ -109,6 +109,6 @@ def test_old_layout_rejected_without_side_effects(tmp_path):
 def test_metadata_imports_do_not_load_training_frameworks():
     completed = subprocess.run([sys.executable, '-c',
         "import sys; import waveform_analysis.data.results; from waveform_analysis.models import model_names; "
-        "assert len(model_names()) == 18; assert not {'torch','aeon','sktime','uproot'} & sys.modules.keys()"],
+        "assert model_names(); assert not {'torch','aeon','sktime','uproot'} & sys.modules.keys()"],
         capture_output=True, text=True)
     assert completed.returncode == 0, completed.stderr

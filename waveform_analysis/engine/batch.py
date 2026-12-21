@@ -38,7 +38,7 @@ def _runtime_configs(batch):
     all_modes = tuple(sorted(fit_by_mode))
     for config in batch.runs:
         item = copy.deepcopy(config)
-        item['_board'] = next((p for p in Path(batch.results['folder']).parts if p in {'UC', 'FBK'}), None)
+        item['_board'] = Path(batch.results['folder']).parent.name or None
         item["_prepared_datasets"] = prepared
         item["_control_modes"] = all_modes
         item["_control_fit_by_mode"] = {
@@ -238,7 +238,6 @@ def run_batch(batch, *, logger=None):
             == DATASET_TABLE_VERSION
             and (_read_json(report_manifest) or {}).get("development_distribution_version")
             == DEVELOPMENT_DISTRIBUTION_VERSION
-            and (_read_json(report_manifest) or {}).get("blind_boxplot_version") == 1
         ):
             generate_report(
                 batch.output_dir,

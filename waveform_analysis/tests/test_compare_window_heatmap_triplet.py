@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from waveform_analysis.scripts import compare_window_heatmap_triplet as triplet
+from waveform_analysis.analysis.conditional_heatmaps import compare_window_heatmap_triplet as triplet
 
 
 def options(tmp_path, **extras):

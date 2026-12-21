@@ -5,14 +5,14 @@ import json
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.tshap_explainer import (
+from waveform_analysis.xai.tshap.tshap_explainer import (
     _choose_indices, _complete, _explanation_destination, _sample_control_baselines,
     _load_materialized_local_predictions,
     _center_detector_difference, _complete_local, _dataset_mean_difference_mv,
     _detector_difference, _led_line_extent, _led_reference_levels,
     _native_led_baselines,
-    _matches_tshap_window, _matches_tshap_mode, _normalize_tshap_windows,
-    _resolve_model_run_directory, _resolve_tshap_model_directory, _apply_tshap_cache,
+    matches_window, matches_mode, normalize_windows,
+    _resolve_model_run_directory, resolve_model_directory, apply_cache,
     _new_explainer, _plot_global, _plot_local_event,
     _publish_directory, _refresh_presentation, _select_local_events,
     _selection_seed, _write_global_importance_csv, _write_signed_csv, _signed_means,
@@ -21,7 +21,7 @@ from waveform_analysis.engine.tshap_explainer import (
 
 
 def test_two_player_shapley_formula_and_coalition_symmetry():
-    from waveform_analysis.engine.tshap_explainer import _two_feature_shapley
+    from waveform_analysis.xai.tshap.tshap_explainer import _two_feature_shapley
     assert _two_feature_shapley(10., 2., 5., 7.) == 3.
     assert _two_feature_shapley(10., 2., 7., 5.) == 5.
 
@@ -88,7 +88,7 @@ def test_complete_identity_and_replace(tmp_path):
 
 
 def test_explanation_destination_is_separate_and_collision_safe(tmp_path, monkeypatch):
-    from waveform_analysis.engine import tshap_explainer
+    from waveform_analysis.xai.tshap import tshap_explainer
 
     batch = tmp_path / "results" / "batch-A"
     run = batch / "energy" / "wide" / "direct_linear_ridge"
@@ -260,7 +260,7 @@ def test_local_cache_requires_all_expected_event_plots(tmp_path):
 
 
 def test_local_explanations_use_a_separate_stable_folder(tmp_path, monkeypatch):
-    from waveform_analysis.engine import tshap_explainer
+    from waveform_analysis.xai.tshap import tshap_explainer
 
     batch = tmp_path / "results" / "batch-A"
     run = batch / "energy" / "wide" / "direct_linear_ridge"
@@ -378,36 +378,38 @@ def test_led_reference_line_stops_at_time_zero():
 
 @pytest.mark.parametrize("window_name", ["onishi", "Onishi", "ONISHI"])
 def test_tshap_window_selector_accepts_onishi(window_name):
-    assert _matches_tshap_window({"window_name": window_name}, "onishi")
-    assert not _matches_tshap_window({"window_name": window_name}, "wide")
+    assert matches_window({"window_name": window_name}, "onishi")
+    assert not matches_window({"window_name": window_name}, "wide")
 
 
 @pytest.mark.parametrize("window_name", ["wide", "WIDE"])
 def test_tshap_window_selector_accepts_wide(window_name):
-    assert _matches_tshap_window({"window_name": window_name}, "wide")
-    assert not _matches_tshap_window({"window_name": window_name}, "onishi")
+    assert matches_window({"window_name": window_name}, "wide")
+    assert not matches_window({"window_name": window_name}, "onishi")
 
 
 def test_tshap_window_selector_all_and_invalid():
-    assert _matches_tshap_window({"window_name": "onishi"}, "all")
-    with pytest.raises(ValueError, match="windows"):
-        _matches_tshap_window({"window_name": "wide"}, "invalid")
+    assert matches_window({"window_name": "onishi"}, "all")
+    assert matches_window({"window_name": "custom"}, "custom")
+    assert not matches_window({"window_name": "wide"}, "custom")
+    with pytest.raises(ValueError, match="empty"):
+        normalize_windows([" "])
 
 def test_tshap_window_and_mode_lists_select_batch_runs():
     windows = ["onishi", "wide"]
-    assert _normalize_tshap_windows(windows) == ("onishi", "wide")
-    assert _matches_tshap_window({"window_name": "onishi"}, windows)
-    assert _matches_tshap_window({"window_name": "wide"}, windows)
-    assert not _matches_tshap_window({"window_name": "other"}, windows)
-    assert _matches_tshap_mode({"mode": "energy_to_energy"}, "energy")
-    assert _matches_tshap_mode({"mode": "timing_to_timing"}, "timing")
-    assert not _matches_tshap_mode({"mode": "timing_to_timing"}, "energy")
+    assert normalize_windows(windows) == ("onishi", "wide")
+    assert matches_window({"window_name": "onishi"}, windows)
+    assert matches_window({"window_name": "wide"}, windows)
+    assert not matches_window({"window_name": "other"}, windows)
+    assert matches_mode({"mode": "energy_to_energy"}, "energy")
+    assert matches_mode({"mode": "timing_to_timing"}, "timing")
+    assert not matches_mode({"mode": "timing_to_timing"}, "energy")
     with pytest.raises(ValueError, match="all"):
-        _normalize_tshap_windows(["all", "wide"])
+        normalize_windows(["all", "wide"])
 
 
 def test_tshap_model_directory_and_shared_cache_resolution(tmp_path):
-    from waveform_analysis.engine.tshap_explainer import _effective_tshap_window
+    from waveform_analysis.xai.tshap.tshap_explainer import effective_window
 
     run = tmp_path / "results" / "energy" / "wide" / "direct_multirocket"
     (run / "metadata").mkdir(parents=True)
@@ -415,12 +417,12 @@ def test_tshap_model_directory_and_shared_cache_resolution(tmp_path):
     (run / "model").mkdir()
     assert _resolve_model_run_directory(run) == run.resolve()
     assert _resolve_model_run_directory(run / "model") == run.resolve()
-    assert _effective_tshap_window(None, model_dir=run) == "all"
-    assert _effective_tshap_window(None, model_dir=None) == "wide"
+    assert effective_window(None, model_dir=run) == "all"
+    assert effective_window(None, model_dir=None) == "wide"
 
     cache = tmp_path / "cache"
     config = {"preprocessing": {"cache_dir": "old-cache"}}
-    _apply_tshap_cache(config, cache_root=cache)
+    apply_cache(config, cache_root=cache)
     assert config["preprocessing"]["cache_dir"] == str((cache / "preprocessing").resolve())
 
 
@@ -439,11 +441,11 @@ def test_tshap_uses_only_complete_run_local_model(tmp_path):
     (local / "sample_mask.npy").write_bytes(b"mask")
     store = SimpleNamespace(model_dir=local)
     spec = SimpleNamespace(artifact_format="pickle", feature_transform=None)
-    assert _resolve_tshap_model_directory(spec, store, run) == local
+    assert resolve_model_directory(spec, store, run) == local
 
     missing = SimpleNamespace(model_dir=tmp_path / "external")
     with pytest.raises(FileNotFoundError, match="Incomplete model"):
-        _resolve_tshap_model_directory(spec, missing, run)
+        resolve_model_directory(spec, missing, run)
 
 
 @pytest.mark.parametrize("model_name", ["direct_multirocket", "shared_linear_ridge"])
@@ -517,11 +519,10 @@ def test_global_presentation_refresh_uses_cached_tshap_arrays_only(tmp_path):
     _refresh_presentation(tmp_path)
     summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
     assert summary["plot_version"] == 21
-    assert summary["global_plot"]["layout"] == "three vertically stacked panels (detector 1 waveform, detector 2 waveform, single pair-importance histogram), with a common time axis"
-    assert summary["global_plot"]["importance_colour_scale"].startswith("one shared PowerNorm(gamma=1.6)")
-    assert summary["global_plot"]["histogram_colour"] == "#4c78a8"
-    assert summary["waveform_dispersion"].startswith("shaded mean +/- one population standard deviation")
-    assert summary["global_plot"]["output_formats"] == ["PNG (240 dpi)", "PDF (vector)"]
+    from waveform_analysis.reporting.attribution_plots import plot_metadata
+    assert summary["global_plot"]["style"] == plot_metadata()["style"]
+    assert summary["global_plot"]["output_formats"] == ["PDF", "PNG"]
+    assert (tmp_path / "global_importance.pdf").is_file()
     assert (tmp_path / "global_importance.png").is_file()
     with (tmp_path / "global_importance.csv").open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
@@ -568,7 +569,7 @@ def test_cli_exposes_only_tshap_interpretability_commands():
 
 def test_tshap_recomputes_fitted_features_for_each_waveform():
     from types import SimpleNamespace
-    from waveform_analysis.engine.tshap_explainer import _predict_bounded
+    from waveform_analysis.xai.tshap.tshap_explainer import _predict_bounded
 
     transformed_inputs = []
 

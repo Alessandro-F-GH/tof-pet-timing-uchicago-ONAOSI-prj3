@@ -63,13 +63,3 @@ class LightGBMTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             spec.predict(a, invalid)
 
-    def test_lowpass_batches(self):
-        for board in ("UC", "FBK"):
-            path = ROOT / "config/batches" / (board + "_lowpass_final.json")
-            batch = json.loads(path.read_text())
-            self.assertIn("direct_lightgbm_regressor", batch["sweep"]["models"])
-            self.assertNotIn("shared_lightgbm_regressor", batch["sweep"]["models"])
-
-
-if __name__ == "__main__":
-    unittest.main()

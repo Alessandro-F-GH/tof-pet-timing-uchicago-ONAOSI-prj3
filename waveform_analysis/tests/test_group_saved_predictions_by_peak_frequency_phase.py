@@ -1,7 +1,7 @@
 """Synthetic peak-frequency and phase extraction tests."""
 import numpy as np
 
-from waveform_analysis.scripts.group_saved_predictions_by_peak_frequency_phase import (
+from waveform_analysis.analysis.instrumental_artifact.group_saved_predictions_by_peak_frequency_phase import (
     event_peak_frequency_phase, event_joint_peak_frequency_phases, group_grid)
 
 

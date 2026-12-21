@@ -2,10 +2,10 @@
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.conditional_knn_imputer import (
+from waveform_analysis.xai.imputation.conditional_knn_imputer import (
     PairedWindowKNN, neighbor_weights, reference_validation_split,
 )
-from waveform_analysis.engine.conditional_knn_tshap import _pair_map
+from waveform_analysis.xai.tshap.conditional_knn_tshap import _pair_map
 
 
 def _setup():

@@ -71,13 +71,3 @@ class DecisionTreeRegressorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             spec.fit(self.params, bad, self.target, seed=12, config={})
 
-    def test_both_filtered_batches_include_requested_models(self):
-        required = {"direct_mlp", "direct_decision_tree_regressor", "shared_decision_tree_regressor"}
-        for board in ("UC", "FBK"):
-            filename = ROOT / "config/batches" / f"{board}_lowpass_final.json"
-            batch = json.loads(filename.read_text())
-            self.assertTrue(required <= set(batch["sweep"]["models"]))
-
-
-if __name__ == "__main__":
-    unittest.main()

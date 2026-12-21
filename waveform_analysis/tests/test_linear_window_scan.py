@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.linear_window_scan import (
+from waveform_analysis.analysis.temporal_windows.linear_window_scan import (
     temporal_windows, selected_indices, _shared_difference, _choose_alpha,
 )
 from waveform_analysis.data.splits import make_cv_split
@@ -82,7 +82,7 @@ def test_shared_difference_uses_only_requested_columns():
 def test_alpha_selection_is_based_on_development_only(monkeypatch):
     # Only replace the metric estimator for a small synthetic population;
     # all CV, model fitting and parameter selection remain real.
-    from waveform_analysis.engine import linear_window_scan
+    from waveform_analysis.analysis.temporal_windows import linear_window_scan
     def fake_metrics(residuals, fit_cfg, *, seed):
         values = np.asarray(residuals, dtype=np.float64)
         score = float(np.sqrt(np.mean(values ** 2)))
@@ -108,7 +108,7 @@ def test_alpha_selection_is_based_on_development_only(monkeypatch):
 
 
 def test_scan_elapsed_label():
-    from waveform_analysis.engine.linear_window_scan import _elapsed_label
+    from waveform_analysis.analysis.temporal_windows.linear_window_scan import _elapsed_label
     assert _elapsed_label(0) == "0m00s"
     assert _elapsed_label(85) == "1m25s"
     assert _elapsed_label(3705) == "1h01m45s"
@@ -156,7 +156,7 @@ def test_cli_custom_progressive_limits():
 
 
 def test_consolidated_scan_csv_resume_and_atomic_rewrite(tmp_path):
-    from waveform_analysis.engine.linear_window_scan import (
+    from waveform_analysis.analysis.temporal_windows.linear_window_scan import (
         _window_key, _read_scan_csv, _write_scan_csv,
     )
     path = tmp_path / "window_scan.csv"
@@ -185,7 +185,7 @@ def test_consolidated_scan_csv_resume_and_atomic_rewrite(tmp_path):
 def test_legacy_per_window_json_migration(tmp_path):
     import json
     from waveform_analysis.core.io import canonical_hash
-    from waveform_analysis.engine.linear_window_scan import (
+    from waveform_analysis.analysis.temporal_windows.linear_window_scan import (
         _migrate_legacy_scan, _remove_legacy_files,
     )
     scientific = {"run": "example", "seed": 42}

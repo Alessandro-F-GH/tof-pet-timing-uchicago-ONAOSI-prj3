@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from waveform_analysis.scripts.local_tshap_deletion import (
+from waveform_analysis.xai.deletion.run_local import (
     METHODS, PLOT_FILES, _window_plot_geometry, _write_event_plots,
     _reference_pointwise_stats, _event_pointwise_zscores,
     parser, replot_saved, run,

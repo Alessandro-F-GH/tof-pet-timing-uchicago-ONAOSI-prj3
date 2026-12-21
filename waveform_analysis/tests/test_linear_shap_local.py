@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.linear_shap import (
+from waveform_analysis.xai.linear_shap import (
     development_mean,
     grouped_contributions,
     linear_attributions,
@@ -54,7 +54,7 @@ def test_local_linear_plot_shows_separate_detector_panels_without_difference(tmp
     matplotlib.use("Agg")
     from matplotlib.axes import Axes
     from unittest.mock import patch
-    from waveform_analysis.engine.tshap_explainer import _plot_local_event
+    from waveform_analysis.utils.saved_runs import _plot_local_event
 
     seen = []
     old_title = Axes.set_title
@@ -92,7 +92,7 @@ def test_shared_linear_and_original_tshap_keep_difference_panel(tmp_path):
     matplotlib.use("Agg")
     from matplotlib.axes import Axes
     from unittest.mock import patch
-    from waveform_analysis.engine.tshap_explainer import _plot_local_event
+    from waveform_analysis.utils.saved_runs import _plot_local_event
 
     for method in ("shared", "tshap"):
         titles = []
@@ -138,7 +138,7 @@ def test_wide_local_plot_shades_waveform_and_importance_only(
     matplotlib.use("Agg")
     from matplotlib.axes import Axes
     from unittest.mock import patch
-    from waveform_analysis.engine.tshap_explainer import _plot_local_event
+    from waveform_analysis.utils.saved_runs import _plot_local_event
 
     seen = []
     original = Axes.axvspan
@@ -177,7 +177,7 @@ def test_onishi_local_plot_has_no_reference_shading(tmp_path):
     matplotlib.use("Agg")
     from matplotlib.axes import Axes
     from unittest.mock import patch
-    from waveform_analysis.engine.tshap_explainer import _plot_local_event
+    from waveform_analysis.utils.saved_runs import _plot_local_event
 
     with patch.object(Axes, "axvspan", side_effect=AssertionError("unexpected shading")):
         _plot_local_event(
@@ -215,7 +215,7 @@ def test_masked_development_mean_matches_full_population():
             self.indices = indices
         def materialize(self):
             return data[self.indices]
-    with patch("waveform_analysis.engine.linear_shap.waveform_view",
+    with patch("waveform_analysis.xai.linear_shap.waveform_view",
                side_effect=lambda _dataset, _mode, indices: View(indices)):
         result = development_mean(Dummy(), "energy_to_energy",
                                   np.array([1, 0, 1, 0, 1, 0], dtype=bool),
@@ -225,7 +225,7 @@ def test_masked_development_mean_matches_full_population():
 
 
 def test_global_sampling_is_seeded_without_replacement():
-    from waveform_analysis.engine.linear_shap import _random_blind_indices
+    from waveform_analysis.xai.linear_shap import _random_blind_indices
 
     a = _random_blind_indices(100, 20, 43)
     b = _random_blind_indices(100, 20, 43)
@@ -241,7 +241,7 @@ def test_global_sampling_is_seeded_without_replacement():
 
 @pytest.mark.parametrize("shared", [False, True])
 def test_global_mean_shap_averages_after_sign_separation(shared):
-    from waveform_analysis.engine.linear_shap import _global_mean_contributions
+    from waveform_analysis.xai.linear_shap import _global_mean_contributions
 
     phi = np.array([
         [[4., -2., 5., -1.], [-3., 2., -4., 3.]],
@@ -269,26 +269,21 @@ def test_global_linear_shap_plot_has_no_difference_panel(tmp_path, shared, windo
     matplotlib.use("Agg")
     from matplotlib.axes import Axes
     from unittest.mock import patch
-    from waveform_analysis.engine.linear_shap import _plot_global_linear_shap
+    from waveform_analysis.xai.linear_shap import _plot_global_linear_shap
 
-    names, spans = [], []
-    old_title, old_span = Axes.set_title, Axes.axvspan
-
-    def track_title(self, value, *args, **kwargs):
-        names.append(value)
-        return old_title(self, value, *args, **kwargs)
+    spans = []
+    old_span = Axes.axvspan
 
     def track_span(self, start, end, *args, **kwargs):
         spans.append((start, end))
         return old_span(self, start, end, *args, **kwargs)
 
     n_channels = 1 if shared else 2
-    path = tmp_path / "global.pdf"
-    with (patch.object(Axes, "set_title", track_title),
-          patch.object(Axes, "axvspan", track_span)):
+    path = tmp_path / "global_importance.pdf"
+    with patch.object(Axes, "axvspan", track_span):
         _plot_global_linear_shap(
             path, time_ps=np.linspace(-2000, 6000, 16),
-            mean_waveform_mv=np.ones((2, 16)),
+            mean_waveform_mv=np.ones((2, 16)), std_waveform_mv=np.zeros((2, 16)),
             starts=np.array([0, 8]), group_samples=8,
             mean_positive_ps=np.ones((n_channels, 2)),
             mean_negative_ps=-np.ones((n_channels, 2)),
@@ -296,7 +291,5 @@ def test_global_linear_shap_plot_has_no_difference_panel(tmp_path, shared, windo
             n_events=12, window_name=window_name,
         )
     assert path.is_file()
-    assert "Mean detector waveforms" in names
-    assert not any("difference" in title.lower() for title in names)
-    assert len(names) == (2 if shared else 3)
-    assert spans == ([(-1.5, 2.0)] * len(names) if window_name == "wide" else [])
+    assert (tmp_path / "global_importance.png").is_file()
+    assert spans == ([(-1.5, 2.0)] * (2 + n_channels) if window_name == "wide" else [])

@@ -165,7 +165,11 @@ def population_metadata(dataset: Any, source: str) -> dict[str, Any]:
 
 
 def _board(config: dict[str, Any]) -> str | None:
-    return config.get('board') if config.get('board') in {'UC', 'FBK'} else None
+    board = config.get("board")
+    if not board:
+        return None
+    from waveform_analysis.data.named_cache import safe_component
+    return safe_component(board)
 
 
 
@@ -226,7 +230,7 @@ def dataset_rows(runs: list[dict[str, Any]], board: str | None) -> list[dict[str
 def export_dataset_tables(
     root: str | Path, runs: list[dict[str, Any]], config: dict[str, Any]
 ) -> list[Path]:
-    """Write selected-event CSV and one independent UC or FBK table fragment.
+    """Write selected-event CSV and a table fragment for the configured board.
 
     Counts include frozen selection, finite LED/coincidence requirements and
     waveform availability. Development counts refer to the full population,
@@ -240,8 +244,9 @@ def export_dataset_tables(
     if board is None:
         return []  # CSV remains usable for batches without declared board folders.
     # Prevent an obsolete table from remaining after changing the board metadata.
-    for other in {"UC", "FBK"} - {board}:
-        (directory / f"{other}_selected_events.tex").unlink(missing_ok=True)
+    for previous in directory.glob("*_selected_events.tex"):
+        if previous.name != f"{board}_selected_events.tex":
+            previous.unlink(missing_ok=True)
     lines = [
         r"\begin{table*}[t]",
         r"\centering",
@@ -297,7 +302,7 @@ def export_dataset_tables(
     lines += [
         r"\bottomrule",
         r"\end{tabular}",
-        rf"\caption{{{board} selected waveform populations after frozen selection, leading-edge coincidence requirements and window availability. Train denotes the complete development population; test denotes the independent blind population. Counts are reported once per acquisition, mode and window, irrespective of model. A dash indicates unavailable metadata, not zero events.}}",
+        rf"\caption{{{escape_latex(board)} selected waveform populations after frozen selection, leading-edge coincidence requirements and window availability. Train denotes the complete development population; test denotes the independent blind population. Counts are reported once per acquisition, mode and window, irrespective of model. A dash indicates unavailable metadata, not zero events.}}",
         rf"\label{{tab:{board.lower()}-selected-events}}",
         r"\end{table*}",
     ]

@@ -17,6 +17,33 @@ def _config_path(path: str | Path) -> Path:
     return candidate if candidate.is_file() else path
 
 
+def _local_deletion_arguments(p):
+    p.add_argument("--model-dir", type=Path,
+                   help="Saved model directory (not needed with --replot-only)")
+    p.add_argument("--replot-only", action="store_true",
+                   help="Regenerate figures from existing numerical results; no ML inference or imputer fit")
+    p.add_argument("--waveforms-only", action="store_true",
+                   help="Recover original event waveforms from prepared Blind cache, plot and save; no model inference or imputer fit")
+    p.add_argument("--cache-root", type=Path)
+    p.add_argument("--artifact-root", type=Path)
+    p.add_argument("--output-root", required=True, type=Path)
+    p.add_argument("--imputer-cache-root", type=Path)
+    p.add_argument("--event-ids-file", type=Path,
+                   help="Reuse selected_events.json from first run across models")
+    p.add_argument("--events-per-group", type=int, default=1)
+    p.add_argument("--window-samples", type=int, default=80)
+    p.add_argument("--stride-samples", type=int, default=80)
+    p.add_argument("--reference-events", type=int, default=1024)
+    p.add_argument("--knn-k", type=int, default=20)
+    p.add_argument("--knn-weighting", choices=("distance", "uniform"), default="distance")
+    p.add_argument("--knn-reference-block", type=int, default=256)
+    p.add_argument("--knn-scale-floor", type=float, default=.05)
+    p.add_argument("--ppca-components", type=int, default=32)
+    p.add_argument("--predict-batch-size", type=int, default=64)
+    p.add_argument("--seed", type=int, default=42)
+    return p
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m waveform_analysis.cli",
@@ -81,7 +108,7 @@ def _parser() -> argparse.ArgumentParser:
     linear_local.add_argument("--models", nargs="+", choices=(
         "direct_linear_ridge", "shared_linear_ridge",
     ))
-    linear_local.add_argument("--windows", nargs="+", choices=("onishi", "wide", "all"))
+    linear_local.add_argument("--windows", nargs="+")
     linear_local.add_argument("--mode", choices=("energy", "timing"))
     linear_local.add_argument("--cache-root", type=Path)
     linear_local.add_argument("--output-root", type=Path)
@@ -99,7 +126,7 @@ def _parser() -> argparse.ArgumentParser:
     linear_global.add_argument("--models", nargs="+", choices=(
         "direct_linear_ridge", "shared_linear_ridge",
     ))
-    linear_global.add_argument("--windows", nargs="+", choices=("onishi", "wide", "all"))
+    linear_global.add_argument("--windows", nargs="+")
     linear_global.add_argument("--mode", choices=("energy", "timing"))
     linear_global.add_argument("--cache-root", type=Path)
     linear_global.add_argument("--output-root", type=Path)
@@ -122,7 +149,7 @@ def _parser() -> argparse.ArgumentParser:
     deletion.add_argument("--models", nargs="+", choices=(
         "direct_linear_ridge", "shared_linear_ridge",
     ))
-    deletion.add_argument("--windows", nargs="+", choices=("onishi", "wide", "all"))
+    deletion.add_argument("--windows", nargs="+")
     deletion.add_argument("--mode", choices=("energy", "timing"))
     deletion.add_argument("--cache-root", type=Path)
     deletion.add_argument("--output-root", type=Path)
@@ -161,8 +188,8 @@ def _parser() -> argparse.ArgumentParser:
                               help="Explain one run: directory containing metadata/manifest.json, or its local model/ subdirectory")
     tshap.add_argument("--models", nargs="+", metavar="MODEL",
                        help="One or more model names to explain")
-    tshap.add_argument("--windows", nargs="+", choices=("onishi", "wide", "all"), default=None,
-                       metavar="WINDOW", help="One or more ML windows to explain (onishi, wide; or all)")
+    tshap.add_argument("--windows", nargs="+", default=None,
+                       metavar="WINDOW", help="One or more ML windows to explain (configured names or all)")
     tshap.add_argument("--mode", choices=("energy", "timing"),
                        help="Restrict the batch to energy or timing runs")
     tshap_cache = tshap.add_mutually_exclusive_group()
@@ -195,8 +222,8 @@ def _parser() -> argparse.ArgumentParser:
                                     help="Explain one run: directory containing metadata/manifest.json, or its local model/ subdirectory")
     tshap_local.add_argument("--models", nargs="+", metavar="MODEL",
                              help="One or more model names to explain")
-    tshap_local.add_argument("--windows", nargs="+", choices=("onishi", "wide", "all"), default=None,
-                             metavar="WINDOW", help="One or more ML windows to explain (onishi, wide; or all)")
+    tshap_local.add_argument("--windows", nargs="+", default=None,
+                             metavar="WINDOW", help="One or more ML windows to explain (configured names or all)")
     tshap_local.add_argument("--mode", choices=("energy", "timing"),
                              help="Restrict the batch to energy or timing runs")
     tshap_local_cache = tshap_local.add_mutually_exclusive_group()
@@ -238,6 +265,11 @@ def _parser() -> argparse.ArgumentParser:
             "--exclude-models", nargs="+", default=[], metavar="MODEL",
             help="Model names to omit from reporting only (space-separated)",
         )
+    for command in (benchmark, replot, scan):
+        command.add_argument("--window", default="wide", help="Saved input window name")
+    scan.add_argument("--progressive-start-ns", type=float)
+    scan.add_argument("--progressive-initial-end-ns", type=float)
+    _local_deletion_arguments(sub.add_parser("benchmark-tshap-deletion", help="Local TSHAP deletion"))
     return parser
 
 
@@ -248,19 +280,23 @@ def main() -> None:
         print(json.dumps(public_batch_config(batch), indent=2))
         return
     logger = configure_logging()
+    if args.command == "benchmark-tshap-deletion":
+        from .xai.deletion.run_local import run
+        run(args)
+        return
     if args.command == "plot-imputers":
-        from .engine.imputer_selection import plot_existing_imputers
+        from .xai.imputation.imputer_selection import plot_existing_imputers
         for output in plot_existing_imputers(
             args.results, cache_root=args.cache_root,
-            output_root=args.output_root, modes=args.modes, logger=logger,
+            output_root=args.output_root, modes=args.modes, window=args.window, logger=logger,
         ):
             print(output)
         return
     if args.command == "benchmark-imputers":
-        from .engine.imputer_selection import benchmark_imputers
+        from .xai.imputation.imputer_selection import benchmark_imputers
         for output in benchmark_imputers(
             args.results, cache_root=args.cache_root, output_root=args.output_root,
-            modes=args.modes, window_samples=args.window_samples,
+            modes=args.modes, window=args.window, window_samples=args.window_samples,
             stride_samples=args.stride_samples, fit_events=args.fit_events,
             tuning_events=args.tuning_events, evaluation_events=args.evaluation_events,
             n_baselines=args.n_baselines, components=args.ppca_components,
@@ -270,7 +306,7 @@ def main() -> None:
             print(output)
         return
     if args.command == "explain-linear-shap-local":
-        from .engine.linear_shap import explain_linear_shap_local
+        from .xai.linear_shap import explain_linear_shap_local
         for output in explain_linear_shap_local(
             args.results, model_dir=args.model_dir, models=args.models,
             ml_window=args.windows, mode=args.mode,
@@ -283,7 +319,7 @@ def main() -> None:
             print(output)
         return
     if args.command == "explain-linear-shap-global":
-        from .engine.linear_shap import explain_linear_shap_global
+        from .xai.linear_shap import explain_linear_shap_global
         for output in explain_linear_shap_global(
             args.results, model_dir=args.model_dir, models=args.models,
             ml_window=args.windows, mode=args.mode,
@@ -295,7 +331,7 @@ def main() -> None:
             print(output)
         return
     if args.command == "benchmark-linear-shap-deletion":
-        from .engine.linear_shap_deletion import run_linear_shap_deletion
+        from .xai.deletion.linear_shap_deletion import run_linear_shap_deletion
         for output in run_linear_shap_deletion(
             args.results, model_dir=args.model_dir, models=args.models,
             ml_window=args.windows, mode=args.mode,
@@ -310,18 +346,20 @@ def main() -> None:
             print(output)
         return
     if args.command == "scan-linear-window":
-        from .engine.linear_window_scan import scan_linear_windows
+        from .analysis.temporal_windows.linear_window_scan import scan_linear_windows
         for output in scan_linear_windows(
             args.results, mode=args.mode, cache_root=args.cache_root,
             output_root=args.output_root, step_ns=args.step_ns,
             width_ns=args.width_ns, progressive_ends_ns=args.progressive_ends_ns,
-            scan_kind=args.scan_kind, seed=args.seed,
+            scan_kind=args.scan_kind, window=args.window,
+            progressive_start_ns=args.progressive_start_ns,
+            progressive_initial_end_ns=args.progressive_initial_end_ns, seed=args.seed,
             overwrite=args.overwrite, logger=logger,
         ):
             print(output)
         return
     if args.command == "explain-tshap" and args.imputer_root is not None:
-        from .engine.frozen_imputer_tshap import explain_frozen
+        from .xai.tshap.frozen_imputer_tshap import explain_frozen
         for output in explain_frozen(
             args.results, model_dir=args.model_dir, models=args.models,
             ml_window=args.windows, mode=args.mode, cache_root=args.cache_root,
@@ -333,7 +371,7 @@ def main() -> None:
             print(output)
         return
     if args.command == "explain-tshap-local" and args.imputer_root is not None:
-        from .engine.frozen_imputer_tshap import explain_frozen
+        from .xai.tshap.frozen_imputer_tshap import explain_frozen
         for output in explain_frozen(
             args.results, model_dir=args.model_dir, models=args.models,
             ml_window=args.windows, mode=args.mode, cache_root=args.cache_root,
@@ -346,7 +384,7 @@ def main() -> None:
             print(output)
         return
     if args.command == "explain-tshap" and args.method == "conditional-knn":
-        from .engine.conditional_knn_tshap import explain_conditional_knn
+        from .xai.tshap.conditional_knn_tshap import explain_conditional_knn
         for output in explain_conditional_knn(
                 args.results, model_dir=args.model_dir, models=args.models,
                 ml_window=args.windows, mode=args.mode, cache_root=args.cache_root,
@@ -360,7 +398,7 @@ def main() -> None:
             print(output)
         return
     if args.command == "explain-tshap":
-        from .engine.tshap_explainer import explain_tshap
+        from .xai.tshap.tshap_explainer import explain_tshap
         for output in explain_tshap(args.results, model_dir=args.model_dir, models=args.models,
                 ml_window=args.windows, mode=args.mode,
                 cache_root=args.cache_root, 
@@ -376,7 +414,7 @@ def main() -> None:
             print(output)
         return
     if args.command == "explain-tshap-local" and args.method == "conditional-knn":
-        from .engine.conditional_knn_tshap import explain_conditional_knn
+        from .xai.tshap.conditional_knn_tshap import explain_conditional_knn
         for output in explain_conditional_knn(
                 args.results, model_dir=args.model_dir, models=args.models,
                 ml_window=args.windows, mode=args.mode, cache_root=args.cache_root,
@@ -392,7 +430,7 @@ def main() -> None:
             print(output)
         return
     if args.command == "explain-tshap-local":
-        from .engine.tshap_explainer import explain_tshap_local
+        from .xai.tshap.tshap_explainer import explain_tshap_local
         for output in explain_tshap_local(
                 args.results, model_dir=args.model_dir, models=args.models,
                 ml_window=args.windows, mode=args.mode,

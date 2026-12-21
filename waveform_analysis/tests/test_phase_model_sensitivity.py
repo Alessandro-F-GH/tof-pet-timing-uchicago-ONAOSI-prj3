@@ -1,7 +1,7 @@
 """Synthetic phase-rotation controls; no trained model required."""
 import numpy as np
 
-from waveform_analysis.scripts.test_phase_model_sensitivity import (
+from waveform_analysis.analysis.instrumental_artifact.test_phase_model_sensitivity import (
     fit_local_oscillation, phase_rotate_prepared)
 
 

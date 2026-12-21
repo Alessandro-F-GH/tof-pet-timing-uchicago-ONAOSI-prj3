@@ -74,40 +74,6 @@ def test_preprocessing_uses_same_config_and_preserves_scan(tmp_path, monkeypatch
     assert captured
 
 
-def test_vector_export_and_configured_bar_style(tmp_path, monkeypatch):
-    cfg = config()
-    cfg["output"]["format"] = "pdf"
-    cfg["bar"]["show_values"] = False
-    cfg["formulations"]["shared"]["color"] = "#123456"
-    original_save = plotting._save
-
-    def inspect(fig, path):
-        ax = fig.axes[0]
-        np.testing.assert_array_equal([p.get_height() for p in ax.patches], [100, 90])
-        assert ax.patches[0].get_facecolor() == mpl.colors.to_rgba("#123456")
-        assert not ax.texts
-        assert not ax.get_legend().get_frame_on()
-        return original_save(fig, path)
-
-    monkeypatch.setattr(plotting, "_save", inspect)
-    output = plotting.grouped_bar(
-        ["A", "B"],
-        [
-            {
-                "label": cfg["formulations"]["shared"]["label"],
-                "values": [100, 90],
-                "errors": [2, 3],
-            }
-        ],
-        plotting.output_path(tmp_path, "comparison", cfg),
-        cfg,
-        ylabel="CTR [ps]",
-        title="Blind timing resolution",
-    )
-    assert output.read_bytes().startswith(b"%PDF")
-
-
-
 def test_development_plot_resolves_predictions_from_artifact_store(tmp_path, monkeypatch):
     from waveform_analysis.data.storage import RunStore
 

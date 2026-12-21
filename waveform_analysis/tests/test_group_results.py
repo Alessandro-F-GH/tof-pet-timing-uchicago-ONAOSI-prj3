@@ -292,7 +292,7 @@ def test_grouped_bars_reuse_ranked_reporting_style_and_saved_led(tmp_path, monke
             'heights': [p.get_height() for p in ax.patches],
             'colors': [p.get_facecolor() for p in ax.patches],
             'led': next(line.get_ydata()[0] for line in ax.lines if line.get_label() == 'LED reference'),
-            'legend': [t.get_text() for t in ax.get_legend().get_texts()],
+            'legend': [t.get_text() for t in ax.get_legend().get_texts()] if ax.get_legend() else [],
         })
         return original_save(fig, path)
     monkeypatch.setattr(plotting, '_save', inspect)
@@ -306,7 +306,8 @@ def test_grouped_bars_reuse_ranked_reporting_style_and_saved_led(tmp_path, monke
     assert ctr['heights'] == [90., 120.] and rmse['heights'] == [40., 60.]
     assert ctr['colors'] == [colors.to_rgba(cfg['formulations'][f]['color']) for f in ('shared', 'direct')]
     assert ctr['led'] == 140. and rmse['led'] == 80.
-    assert ctr['legend'][0] == 'S-RDST: Shared dilated shapelets + ridge'
+    assert not ctr['legend']
+    assert rmse['legend'][0].startswith('D-RDST:')
     leaf = output / result['groups'][0]['group'] / result['groups'][0]['leaf']
     assert (leaf / 'blind_ctr.svg').is_file()
     with (leaf / 'blind_rmse.csv').open() as stream:
