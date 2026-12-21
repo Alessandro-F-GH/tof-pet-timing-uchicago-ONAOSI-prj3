@@ -21,7 +21,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r waveform_analysis/requirements.txt pytest
+          python -m pip install -r waveform_analysis/requirements-xai.txt pytest
       - name: Compile source
         run: python -m compileall -q waveform_analysis
       - name: Run regression tests
