@@ -55,13 +55,3 @@ class RuleCardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             spec.predict(a, bad)
 
-    def test_lowpass_batches(self):
-        for board in ("UC", "FBK"):
-            path = ROOT / "config/batches" / (board + "_lowpass_final.json")
-            batch = json.loads(path.read_text())
-            self.assertIn("direct_rulecard_regressor", batch["sweep"]["models"])
-            self.assertIn("shared_rulecard_regressor", batch["sweep"]["models"])
-
-
-if __name__ == "__main__":
-    unittest.main()

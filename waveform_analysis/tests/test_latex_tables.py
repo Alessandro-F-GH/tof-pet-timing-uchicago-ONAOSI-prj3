@@ -37,7 +37,7 @@ def run(tmp_path, *, mode="timing_to_timing", window="short", counts=(10, 20, 30
     return {"directory": tmp_path / "run", "manifest": manifest}
 
 
-@pytest.mark.parametrize("board", ["UC", "FBK"])
+@pytest.mark.parametrize("board", ["UC", "FBK", "Custom"])
 def test_board_table_deduplicates_models_and_keeps_modes_windows(board, tmp_path):
     first = run(tmp_path)
     runs = [first, deepcopy(first), run(tmp_path, mode="energy_to_energy")]

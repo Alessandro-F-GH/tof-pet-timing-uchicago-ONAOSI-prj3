@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from waveform_analysis.scripts import batch_conditional_target_heatmaps as batch
+from waveform_analysis.analysis.conditional_heatmaps import batch_conditional_target_heatmaps as batch
 
 
 def make_results(tmp_path, monkeypatch):

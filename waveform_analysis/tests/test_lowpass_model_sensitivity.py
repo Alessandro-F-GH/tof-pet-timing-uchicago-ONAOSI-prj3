@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from waveform_analysis.scripts.test_lowpass_model_sensitivity import (
+from waveform_analysis.analysis.instrumental_artifact.test_lowpass_model_sensitivity import (
     lowpass_prepared, temporal_filter_weights)
 
 

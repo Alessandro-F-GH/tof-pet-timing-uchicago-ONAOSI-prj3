@@ -127,6 +127,8 @@ def test_actual_ridge_batch_blind_reporting_and_resume(tmp_path, monkeypatch, mi
     runs = []
     for original in resolved.runs:
         c = deepcopy(original)
+        # Keep the integration run small. The full search grid is tested separately.
+        c["model"]["space"]["parameters"]["ridge_alpha"]["choices"] = [0.01, 1.0]
         mode_tag = "energy" if c["mode"] == "energy_to_energy" else "timing"
         c["output_dir"] = str(
             tmp_path / mode_tag / c["window_name"] / c["model"]["name"]
@@ -145,7 +147,7 @@ def test_actual_ridge_batch_blind_reporting_and_resume(tmp_path, monkeypatch, mi
             tmp_path / mode_tag / c["window_name"] / c["model"]["name"]
         )
         c["cross_validation"] = deepcopy(
-            load_batch_config(source.parent / "benchmark_FBK.json").protocol[
+            load_batch_config(source.parent / "FBK_original.json").protocol[
                 "cross_validation"
             ]
         )
@@ -228,13 +230,13 @@ def test_actual_ridge_batch_blind_reporting_and_resume(tmp_path, monkeypatch, mi
         )
 
     outputs = batch_engine.run_batch(resolved)
-    # The fixture config contains direct_linear_ridge in both modes.
+    # Exercise both Ridge formulations in both modes.
     # The optional MLP clone adds one additional energy-mode run.
-    expected_fit_calls = ["direct_linear_ridge"] * 2
+    expected_fit_calls = ["direct_linear_ridge", "shared_linear_ridge"] * 2
     if mixed:
         expected_fit_calls.append("direct_mlp")
     assert sorted(fit_calls) == sorted(expected_fit_calls)
-    expected_search_calls = ["direct_linear_ridge"] * 2
+    expected_search_calls = ["direct_linear_ridge", "shared_linear_ridge"] * 2
     if mixed:
         expected_search_calls.append("direct_mlp")
     assert sorted(search_calls) == sorted(expected_search_calls)
@@ -282,19 +284,19 @@ def test_actual_ridge_batch_blind_reporting_and_resume(tmp_path, monkeypatch, mi
     assert not (tmp_path / "report/tables/ridge_cv.csv").exists()
     assert (tmp_path / "report/tables/validation.csv").is_file()
     assert batch_engine.run_batch(resolved) == outputs
-    assert len(fit_calls) == (3 if mixed else 2)
+    assert len(fit_calls) == len(runs)
     search_count_before_recovery = len(search_calls)
     # Deleting run-local predictions must trigger saved-model inference without retraining.
     blind_file = RunStore(outputs[0]).predictions_path
     blind_file.unlink()
     study.run_study(runs[0])
     assert blind_file.is_file()
-    assert len(fit_calls) == (3 if mixed else 2)
+    assert len(fit_calls) == len(runs)
     assert len(search_calls) == search_count_before_recovery
 
     development_file = RunStore(outputs[0]).development_predictions_path
     development_file.unlink()
     study.run_study(runs[0])
     assert development_file.is_file()
-    assert len(fit_calls) == (3 if mixed else 2)
+    assert len(fit_calls) == len(runs)
     assert len(search_calls) == search_count_before_recovery

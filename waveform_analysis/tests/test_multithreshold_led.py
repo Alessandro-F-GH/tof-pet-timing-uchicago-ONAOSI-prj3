@@ -2,14 +2,15 @@
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.multithreshold_led import (
+from waveform_analysis.analysis.multithreshold_led.multithreshold_led import (
     validate_threshold_sets, interpolate_upward_crossing,
     linear_pickoff, multithreshold_corrections)
 
 
-def test_threshold_ceiling_and_minimum_count():
+def test_threshold_order_and_minimum_count():
+    assert validate_threshold_sets([(10, 20, 75)]) == ((10., 20., 75.),)
     assert validate_threshold_sets([(10, 20, 50)]) == ((10., 20., 50.),)
-    for candidate in ((10, 20), (10, 20, 51), (20, 10, 30),
+    for candidate in ((10, 20), (20, 10, 30),
                       (10, 20, 20), (0, 10, 20)):
         with pytest.raises(ValueError):
             validate_threshold_sets([candidate])

@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.linear_shap import linear_attributions
-from waveform_analysis.engine.linear_shap_deletion import deletion_predictions
+from waveform_analysis.xai.linear_shap import linear_attributions
+from waveform_analysis.xai.deletion.linear_shap_deletion import deletion_predictions
 
 
 @pytest.mark.parametrize("shared", [False, True])
@@ -60,7 +60,7 @@ def test_invalid_order_is_rejected():
 
 
 def test_bootstrap_deletion_uncertainty_is_reproducible(monkeypatch):
-    from waveform_analysis.engine import linear_shap_deletion as deletion
+    from waveform_analysis.xai.deletion import linear_shap_deletion as deletion
     from waveform_analysis.data.splits import bootstrap_draw_indices
 
     def fake_metrics(residual, fit, *, seed):

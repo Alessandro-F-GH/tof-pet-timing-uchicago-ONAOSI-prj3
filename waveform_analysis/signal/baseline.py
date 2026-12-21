@@ -79,3 +79,25 @@ def baseline_quality_metrics(
     margin = float(clipping_margin_mV)
     clearance = float(min(np.min(v) - low, high - np.max(v)))
     return rms, bool(clearance <= margin), clearance
+
+
+def baseline_indices(time_ps, start_ns=-2., end_ns=-1.):
+    """Indices in the prepared LED-relative grid, covering [start,end] ns."""
+    time_ps = np.asarray(time_ps, dtype=np.float64)
+    start_ps, end_ps = 1000. * float(start_ns), 1000. * float(end_ns)
+    if (time_ps.ndim != 1 or time_ps.size < 2 or
+            not np.all(np.isfinite(time_ps)) or
+            not np.all(np.diff(time_ps) > 0) or
+            not np.isfinite(start_ps) or not np.isfinite(end_ps) or
+            start_ps >= end_ps):
+        raise ValueError("Invalid time grid or baseline interval")
+    if time_ps[0] > start_ps + 1e-6 or time_ps[-1] < end_ps - 1e-6:
+        raise ValueError(
+            f"Prepared LED-relative window [{time_ps[0]/1000:.3f},"
+            f"{time_ps[-1]/1000:.3f}] ns does not cover baseline interval "
+            f"[{start_ns:g}, {end_ns:g}] ns")
+    indices = np.flatnonzero((time_ps >= start_ps - 1e-6) &
+                            (time_ps <= end_ps + 1e-6))
+    if len(indices) < 2:
+        raise ValueError("Baseline interval contains fewer than two prepared samples")
+    return indices

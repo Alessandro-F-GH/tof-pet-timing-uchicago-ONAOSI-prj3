@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.conditional_knn import ConditionalKNN, tshap_windows
+from waveform_analysis.xai.imputation.conditional_knn import ConditionalKNN, tshap_windows
 from waveform_analysis.data.saved_prediction_inputs import _prediction_payload
 
 

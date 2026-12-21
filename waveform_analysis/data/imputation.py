@@ -20,9 +20,9 @@ def root_relative(path):
     return path if path.is_absolute() else ROOT / path
 
 
-def load_wide_development(results, channel, cache_root=None, *, return_transform=False,
+def load_development_waveforms(results, channel, cache_root=None, *, window="wide", return_transform=False,
                           include_control=False, include_sample_mask=False, include_target=False):
-    """Load prepared wide-window development waveforms for one channel.
+    """Load prepared development waveforms for one channel.
 
     If ``return_transform`` is true, also return the frozen input transform so
     diagnostics can be expressed in the original configured signal units.
@@ -41,14 +41,14 @@ def load_wide_development(results, channel, cache_root=None, *, return_transform
             continue
         cfg = resolve_run_config(directory)
         if (
-            "wide" in str(cfg.get("window_name", "")).lower()
+            window == cfg.get("window_name")
             and cfg.get("mode") == f"{channel}_to_{channel}"
         ):
             manifest = read_run_manifest(directory)
             if manifest.get("status") == "complete":
                 matches.append((directory, cfg, manifest))
     if not matches:
-        raise ValueError(f"No wide {channel} runs found under {results}")
+        raise ValueError(f"No {window} {channel} runs found under {results}")
     directory, cfg, manifest = matches[0]
     cfg = dict(cfg)
     cfg["preprocessing"] = dict(cfg["preprocessing"])

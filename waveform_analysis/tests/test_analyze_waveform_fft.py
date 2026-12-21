@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from waveform_analysis.scripts.analyze_waveform_fft import (
+from waveform_analysis.analysis.instrumental_artifact.analyze_waveform_fft import (
     remove_linear_trend, spectral_accumulators, validate_grid)
 
 

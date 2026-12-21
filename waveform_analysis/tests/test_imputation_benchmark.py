@@ -2,7 +2,7 @@
 import numpy as np
 
 from waveform_analysis.models.ppca_imputer import ProbabilisticPCA
-from waveform_analysis.scripts.evaluate_imputation_benchmark import (
+from waveform_analysis.xai.imputation.evaluate_imputation_benchmark import (
     conditional_mean, bootstrap_rmse, METHODS,
 )
 

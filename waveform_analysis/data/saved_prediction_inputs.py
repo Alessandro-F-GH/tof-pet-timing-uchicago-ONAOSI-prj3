@@ -62,17 +62,24 @@ def _prediction_payload(path, dataset, manifest):
     return aligned
 
 
+def development_for(args, model_dir):
+    """Resolve the same prepared population for every comparison source."""
+    from waveform_analysis.utils.saved_runs import apply_cache
+
+    run_path = Path(model_dir).expanduser().resolve()
+    run = read_run(run_path)
+    config = resolve_run_config(run_path)
+    apply_cache(config, cache_root=getattr(args, "cache_root", None),
+                artifact_root=getattr(args, "artifact_root", None))
+    return PreparedCacheLookup().find("development", config, run["manifest"]), config
+
+
 def _load_inputs(args, log):
     run_path = Path(args.model_dir).expanduser().resolve()
     run = read_run(run_path)
-    config = resolve_run_config(run_path)
-    cache_root = getattr(args, "cache_root", None)
-    if cache_root is not None:
-        config["preprocessing"]["cache_dir"] = str(Path(cache_root).expanduser().resolve() / "preprocessing")
-
+    dataset, config = development_for(args, run_path)
     log.info("Saved input | run=%s | model=%s | mode=%s",
              run_path, run["manifest"]["model"], config["mode"])
-    dataset = PreparedCacheLookup().find("development", config, run["manifest"])
     family = mode_family(config["mode"])
     waves = getattr(dataset, f"{family}_windows")
     if waves is None or waves.ndim != 3 or waves.shape[1] != 2 or waves.shape[0] != dataset.n_events:

@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.imputer_selection import (
+from waveform_analysis.xai.imputation.imputer_selection import (
     _masks, _score_candidates, _winner_per_method, FrozenImputers,
 )
-from waveform_analysis.engine.conditional_knn_imputer import PairedWindowKNN
-from waveform_analysis.engine.frozen_imputer_tshap import _configure_frozen_explainer
-from waveform_analysis.engine.tshap_explainer import _new_explainer
+from waveform_analysis.xai.imputation.conditional_knn_imputer import PairedWindowKNN
+from waveform_analysis.xai.tshap.frozen_imputer_tshap import _configure_frozen_explainer
+from waveform_analysis.xai.tshap.tshap_explainer import _new_explainer
 
 
 def test_two_coalition_masks_consistent_with_knn():
@@ -114,7 +114,7 @@ def test_frozen_shapley_zero_for_constant_model(tmp_path):
     spec = SimpleNamespace()
     fit = SimpleNamespace(sample_mask=None, feature_transform=None)
     # _configure calls _predict_bounded for the empty coalition; monkeypatch it.
-    from waveform_analysis.engine import frozen_imputer_tshap as module
+    from waveform_analysis.xai.tshap import frozen_imputer_tshap as module
     original = module.base._predict_bounded
     module.base._predict_bounded = lambda *a: predict(a[2])
     try:
@@ -130,7 +130,7 @@ def test_frozen_shapley_zero_for_constant_model(tmp_path):
 
 
 def test_position_rmse_matches_pooled_rmse_and_writes_plots(tmp_path):
-    from waveform_analysis.engine.imputer_diagnostics import (
+    from waveform_analysis.xai.imputation.imputer_diagnostics import (
         position_rows, save_diagnostics, diagnostics_complete,
     )
     rng = np.random.default_rng(211)

@@ -1,7 +1,7 @@
 """Tests for definitive paired Energy/Timing correlation analysis."""
 import numpy as np
 
-from waveform_analysis.scripts.analyze_energy_timing_correlation import (
+from waveform_analysis.analysis.residual_statistics.analyze_energy_timing_correlation import (
     tukey, moments, variance_contribution, event_bins, summarize_board,
 )
 

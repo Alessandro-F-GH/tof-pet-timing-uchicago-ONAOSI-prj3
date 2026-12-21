@@ -12,6 +12,3 @@ awkward>=2.6
 
 # Aeon provides RDST and MultiROCKET model transformations.
 aeon==1.6.0
-
-# Post-training TSHAP dependency.
-tshap==0.0.1

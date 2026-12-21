@@ -47,7 +47,7 @@
   },
   "results": {
     "root": "results",
-    "folder": "UC/test_ridge_48V_R1_R2"
+    "folder": "UC/test_ridge_onishi"
   },
   "save_model": true,
   "protocol": {
@@ -88,23 +88,24 @@
       "prediction_chunk_size": 4096
     },
     "xai": {
-      "enabled": true,
+      "enabled": false,
       "group_size_samples": 8,
       "max_events": 128
     }
   },
   "sweep": {
     "models": [
-      "direct_linear_ridge"
-        ],
+      "direct_linear_ridge",
+      "shared_linear_ridge"
+    ],
     "modes": [
       "energy_to_energy",
       "timing_to_timing"
     ],
     "windows": {
-      "wide": {
-        "start": -2,
-        "end": 50.0
+      "onishi": {
+        "start": -1.5,
+        "end": 2
       }
     }
   }

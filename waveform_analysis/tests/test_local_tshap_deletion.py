@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from waveform_analysis.engine.local_tshap_deletion import (
+from waveform_analysis.xai.deletion.kernels import (
     FrozenImputationBank, validate_windows, paired_shapley,
     deletion_curve, signed_window_order, signed_full_order,
     deletion_sequence_curve,

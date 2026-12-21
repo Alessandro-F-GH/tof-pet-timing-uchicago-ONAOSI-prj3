@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from waveform_analysis.scripts.analyze_oscillation_phase import (
+from waveform_analysis.analysis.instrumental_artifact.analyze_oscillation_phase import (
     project_fixed_frequency, phase_lock, circular_relation)
 
 

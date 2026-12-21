@@ -1,7 +1,7 @@
 """Binned conditional teacher-output heatmaps: support and derivatives."""
 import numpy as np
 
-from waveform_analysis.scripts.plot_conditional_target_heatmaps import accumulate_heatmaps
+from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import accumulate_heatmaps
 
 
 def test_heatmap_weighted_means_and_paired_derivative():
@@ -47,7 +47,7 @@ def test_heatmap_excludes_out_of_range_values():
 
 
 def test_prediction_comparison_metrics_agreement_and_quantiles():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         prediction_comparison_metrics,
     )
     ref = np.linspace(-100., 100., 201)
@@ -63,7 +63,7 @@ def test_prediction_comparison_metrics_agreement_and_quantiles():
 
 
 def test_baseline_indices_are_led_relative_and_inclusive():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import baseline_indices
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import baseline_indices
     import pytest
     time_ps = np.arange(-2500, 501, 100)
     np.testing.assert_array_equal(
@@ -73,7 +73,7 @@ def test_baseline_indices_are_led_relative_and_inclusive():
 
 
 def test_representations_subtract_baseline_before_peak_normalization():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         WaveformRepresentation,
     )
     # Each detector has a different event baseline and amplitude.
@@ -94,7 +94,7 @@ def test_representations_subtract_baseline_before_peak_normalization():
 
 def test_amplitude_normalization_fails_for_nonpositive_peak_without_dropping_rows():
     import pytest
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         WaveformRepresentation,
     )
     waves = np.ones((2, 2, 6), np.float32) * 0.3
@@ -105,7 +105,7 @@ def test_amplitude_normalization_fails_for_nonpositive_peak_without_dropping_row
 
 def test_each_representation_has_its_own_train_statistics():
     from waveform_analysis.engine.sample_normalization import fit_time_sample_stats
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         WaveformRepresentation,
     )
     signals = np.array([
@@ -141,7 +141,7 @@ def test_each_representation_has_its_own_train_statistics():
 
 
 def test_heatmap_physical_time_edges():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         sample_centers_to_edges,
     )
     import pytest
@@ -158,7 +158,7 @@ def test_heatmap_physical_time_edges():
 
 
 def test_grouped_physical_waveforms_use_original_mv_and_exact_percentiles():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         grouped_physical_waveforms,
     )
     n = 100
@@ -184,7 +184,7 @@ def test_grouped_physical_waveforms_use_original_mv_and_exact_percentiles():
 
 
 def test_grouped_waveforms_unchanged_by_heatmap_representation():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         grouped_physical_waveforms, WaveformRepresentation,
     )
     rng = np.random.default_rng(2)
@@ -203,7 +203,7 @@ def test_grouped_waveforms_unchanged_by_heatmap_representation():
 
 
 def test_grouped_amplitude_normalized_overlays_are_not_physical_mv():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         grouped_amplitude_normalized_waveforms, grouped_physical_waveforms,
     )
     # Same physical shape with distinct event/detector offsets and amplitudes.
@@ -230,7 +230,7 @@ def test_grouped_amplitude_normalized_overlays_are_not_physical_mv():
 
 
 def test_cross_window_intersection_preserves_reference_order_and_targets():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         match_event_populations, EventSubsetView,
     )
     reference_ids = np.array([12, 10, 14, 13, 11], dtype=np.int64)
@@ -258,7 +258,7 @@ def test_cross_window_intersection_preserves_reference_order_and_targets():
 
 def test_cross_window_intersection_rejects_duplicate_ids_and_target_mismatch():
     import pytest
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         match_event_populations,
     )
     with pytest.raises(ValueError, match="duplicate"):
@@ -274,7 +274,7 @@ def test_cross_window_intersection_rejects_duplicate_ids_and_target_mismatch():
 
 def test_timing_representations_skip_amplitude_normalization():
     import pytest
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         effective_representations,
     )
     requested = ["original", "baseline_subtracted", "amplitude_normalized"]
@@ -286,7 +286,7 @@ def test_timing_representations_skip_amplitude_normalization():
 
 
 def test_cropped_timing_spans_on_full_physical_grid():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         mask_excluded_spans,
     )
     # 0.1 ns steps; consecutive masked samples become contiguous intervals.
@@ -301,7 +301,7 @@ def test_cropped_timing_spans_on_full_physical_grid():
 def test_onishi_window_bounds_use_sibling_context_and_respect_override(tmp_path):
     import json
     import pytest
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         onishi_window_bounds,
     )
     base = tmp_path / "results" / "energy"
@@ -323,7 +323,7 @@ def test_onishi_window_bounds_use_sibling_context_and_respect_override(tmp_path)
 
 
 def test_grouped_physical_waveforms_accepts_matched_event_view():
-    from waveform_analysis.scripts.plot_conditional_target_heatmaps import (
+    from waveform_analysis.analysis.conditional_heatmaps.plot_conditional_target_heatmaps import (
         EventSubsetView, grouped_physical_waveforms,
     )
     base = np.linspace(.1, .9, 100, dtype=np.float32)

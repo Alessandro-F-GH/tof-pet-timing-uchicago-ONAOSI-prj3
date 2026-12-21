@@ -6,9 +6,6 @@ import numpy as np
 from waveform_analysis.core.io import atomic_json, write_csv
 from waveform_analysis.reporting.plotting import (
     blind_metric_bar,
-    paired_formulation_ctr_bar,
-    blind_residual_boxplot,
-    grouped_bar,
     heatmap,
     load_plot_config,
     output_path,
@@ -29,7 +26,6 @@ from waveform_analysis.reporting.latex_tables import (
     export_blind_metric_table,
     export_ranked_ctr_summary,
 )
-from waveform_analysis.reporting.model_labels import model_label
 from waveform_analysis.reporting.metric_rows import blind_metric_rows as _blind_metric_rows
 from waveform_analysis.engine.diagnostics import DEVELOPMENT_DISTRIBUTION_VERSION
 
@@ -269,92 +265,6 @@ def _scatters(group, directory, cfg):
         )
 
 
-def _paired_family(model_name):
-    """Stable family key, including legacy names with non-matching prefixes."""
-    aliases = {
-        "direct_mlp": ("mlp", "direct"),
-        "antisymmetric_mlp": ("mlp", "shared"),
-        "independent_cnn1d": ("cnn1d", "direct"),
-        "shared_cnn1d": ("cnn1d", "shared"),
-    }
-    if model_name in aliases:
-        return aliases[model_name]
-    for form in ("direct", "shared"):
-        prefix = f"{form}_"
-        if model_name.startswith(prefix):
-            return model_name[len(prefix):], form
-    return None
-
-
-def _paired_formulation_rows(runs, mode):
-    """Return only families represented by both formulations in a given window."""
-    from waveform_analysis.reporting.model_labels import model_label
-
-    grouped = {}
-    for run in runs:
-        manifest = run["manifest"]
-        if manifest["mode"] != mode:
-            continue
-        identity = _paired_family(manifest["model"])
-        if identity is None:
-            continue
-        family, form = identity
-        if manifest["estimator_formulation"] != form:
-            # Do not silently use a model under the wrong formulation.
-            continue
-        key = (family, str(manifest.get("window_name")))
-        grouped.setdefault(key, {})[form] = run
-
-    pairs = []
-    for (family, window), forms in sorted(grouped.items()):
-        if set(forms) != {"direct", "shared"}:
-            continue
-        code = model_label(forms["shared"]["manifest"]["model"])[0]
-        code = code[2:] if code.startswith("S-") else code
-        pairs.append({
-            "code": code,
-            "window": window,
-            **{
-                form: {
-                    "ctr_ps": float(forms[form]["blind"]["ctr_ps"]),
-                    "ctr_std_ps": float(forms[form]["bootstrap"]["ctr_bootstrap_std_ps"]),
-                }
-                for form in ("direct", "shared")
-            },
-        })
-    return pairs
-
-
-def _windows(runs, root, cfg):
-    """One paired CTR chart per mode, replacing legacy window-comparison plots."""
-    for mode in ("energy_to_energy", "timing_to_timing"):
-        directory = root / "plots" / ("energy" if mode == "energy_to_energy" else "timing")
-        # Remove old all-window charts and superseded paired-formulation plots,
-        # including alternative formats from earlier report generations.
-        for pattern in ("windows_*", "paired_formulations_ctr.*"):
-            for stale in directory.glob(pattern):
-                if stale.is_file():
-                    stale.unlink()
-
-        pairs = _paired_formulation_rows(runs, mode)
-        if not pairs:
-            continue
-        wide = [
-            r for r in runs
-            if r["manifest"]["mode"] == mode
-            and r["manifest"].get("window_name") == "wide"
-        ]
-        led_value = float(wide[0]["blind"]["led_ctr_ps"]) if wide else None
-        paired_formulation_ctr_bar(
-            pairs,
-            output_path(directory, "paired_formulations_ctr", cfg),
-            cfg,
-            led_value=led_value,
-            title=f"{'Energy' if mode == 'energy_to_energy' else 'Timing'}: Direct vs Shared — test CTR",
-        )
-
-
-
 def _read_matrix(path):
     rows = _csv(path)
     return [r["model"] for r in rows], np.asarray(
@@ -537,16 +447,6 @@ def generate_report(result_root, *, logger=None, reuse_numeric=False, exclude_mo
             blind_metric_bar(rows, metric_plot, cfg,
                              metric=metric, led_value=led_value)
         _scatters(group, plot_dir, cfg)
-        payload_by_model = {run["manifest"]["model"]: payload
-                            for run, payload in zip(group, payloads)}
-        blind_residual_boxplot(
-            [{"label": model_label(name)[0],
-              "led": payload_by_model[name]["led_residual_ps"],
-              "corrected": payload_by_model[name]["corrected_ps"]} for name in ordered],
-            output_path(plot_dir, "blind_boxplot", cfg), cfg,
-            title="Blind LED and corrected residual distributions by model",
-        )
-    _windows(runs, report, cfg)
     atomic_json(
         report / "manifest.json",
         {
@@ -557,7 +457,6 @@ def generate_report(result_root, *, logger=None, reuse_numeric=False, exclude_mo
             "paired_matrix_order": "ascending_blind_metric_then_model_name; nonfinite_last",
             "dataset_table_version": DATASET_TABLE_VERSION,
             "development_distribution_version": DEVELOPMENT_DISTRIBUTION_VERSION,
-            "blind_boxplot_version": 1,
             "ensemble_ctr_version": 1,
             "dataset_tables": [
                 str(path.relative_to(report)) for path in dataset_tables
@@ -565,7 +464,6 @@ def generate_report(result_root, *, logger=None, reuse_numeric=False, exclude_mo
             "plot_regeneration_requires_training": False,
             "paired_bootstrap_plot": "bootstrap_mean_difference / bootstrap_sample_std; color limits ±5",
             "pairwise_difference_convention": "metric(row)-metric(column); negative means row model is better",
-            "window_comparison_plot": "paired_formulations_ctr",
         },
     )
     if logger:
