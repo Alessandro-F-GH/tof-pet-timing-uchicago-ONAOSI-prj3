@@ -5,3 +5,6 @@ old/
 .venv/
 results/
 venv/
+
+# artifacts
+*artifact*/

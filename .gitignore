@@ -62,3 +62,7 @@ waveform_analysis/grouped_results/
 
 # One-time historical result recovery
 waveform_analysis/recovered_results/
+
+# xai results
+xai/
+xai*/
