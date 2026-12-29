@@ -252,7 +252,108 @@ def make_plots(out, tag, records, frequency, phase, n_f, n_p,
     plt.close(fig)
 
 
+
+def single_frequency_phase_profile(frequency, phase, prediction, *, target_GHz,
+                                   fft_grid_GHz, phase_bins=12,
+                                   min_cell_events=20):
+    """Select one FFT peak bin and reuse uniform phase grouping.
+
+    Phase remains the event-specific, LED-relative inter-channel phase.
+    Center the means on the global selected-event prediction mean, as in
+    the heatmap, not on the single-frequency subset mean.
+    """
+    f = np.asarray(frequency, np.float64)
+    phi = np.asarray(phase, np.float64)
+    y = np.asarray(prediction, np.float64)
+    grid = np.asarray(fft_grid_GHz, np.float64)
+    if (f.ndim != 1 or f.shape != phi.shape or f.shape != y.shape
+            or not len(f) or not all(np.isfinite(v).all() for v in (f, phi, y))
+            or grid.ndim != 1 or not len(grid) or not np.isfinite(grid).all()
+            or not np.isfinite(target_GHz) or phase_bins < 1
+            or min_cell_events < 1):
+        raise ValueError("Invalid single-frequency phase profile inputs")
+    resolved = float(grid[np.argmin(np.abs(grid-target_GHz))])
+    # Match the actual FFT bin (with numerical round-off tolerance only),
+    # rather than pooling an arbitrary frequency interval or a quantile row.
+    selected = np.isclose(f, resolved, rtol=1e-9, atol=1e-12)
+    if not selected.any():
+        raise ValueError(f"No selected events at FFT peak bin {resolved:.6f} GHz")
+    records, _, _ = group_grid(
+        f[selected], phi[selected], y[selected], frequency_bins=1,
+        phase_bins=phase_bins, frequency_binning="quantile",
+        phase_binning="uniform")
+    global_mean = float(y.mean())
+    for rec in records:
+        rec["mean_deviation_ps"] = (
+            rec["mean_prediction_ps"] - global_mean
+            if rec["mean_prediction_ps"] is not None else None)
+        rec["included_in_plot"] = rec["n"] >= min_cell_events
+    if not any(rec["included_in_plot"] for rec in records):
+        raise ValueError(
+            f"No phase bins at {resolved:.6f} GHz have at least "
+            f"{min_cell_events} events")
+    metadata = {
+        "requested_frequency_GHz": float(target_GHz),
+        "resolved_fft_frequency_GHz": resolved,
+        "n_frequency_events": int(selected.sum()),
+        "n_global_events": int(len(y)),
+        "global_mean_prediction_ps": global_mean,
+        "phase_bins": phase_bins,
+        "min_cell_events": min_cell_events,
+        "phase_binning": "uniform",
+        "error_bars": "standard error of the mean",
+    }
+    return records, metadata
+
+
+def plot_single_frequency_phase(out, tag, records, metadata):
+    """Save a compact single-column figure and its phase-bin statistics."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    frequency = metadata["resolved_fft_frequency_GHz"]
+    stem = f"{tag}_at_{frequency:.6f}".rstrip("0").rstrip(".").replace(".", "p")
+    stem += "GHz"
+    x = np.asarray([r["phase_center_deg"] for r in records], float)
+    means = np.asarray([
+        r["mean_deviation_ps"] if r["included_in_plot"] else np.nan
+        for r in records], float)
+    sem = np.asarray([
+        r["sem_prediction_ps"] if r["included_in_plot"]
+        and r["sem_prediction_ps"] is not None else np.nan
+        for r in records], float)
+    with plt.rc_context({"font.size": 8, "axes.labelsize": 8,
+                         "xtick.labelsize": 8, "ytick.labelsize": 8,
+                         "pdf.fonttype": 42}):
+        fig, ax = plt.subplots(figsize=(3.45, 2.35), constrained_layout=True)
+        ax.axhline(0, color="0.5", linestyle="--", linewidth=0.8, zorder=1)
+        # NaNs break the line at low-count bins; no interpolation across gaps.
+        ax.plot(x, means, marker="o", markersize=3, linewidth=1.1,
+                color="#2166ac", zorder=3)
+        valid_error = np.isfinite(means) & np.isfinite(sem)
+        ax.errorbar(x[valid_error], means[valid_error], yerr=sem[valid_error],
+                    fmt="none", ecolor="#2166ac", elinewidth=0.8,
+                    capsize=2, zorder=2)
+        ax.set(xlim=(-180, 180), xticks=[-180, -90, 0, 90, 180],
+               xlabel="Relative phase (degrees)",
+               ylabel="Mean prediction deviation (ps)")
+        ax.grid(axis="y", alpha=0.2, linewidth=0.6)
+        fig.savefig(out/f"{stem}.pdf")
+        fig.savefig(out/f"{stem}.png", dpi=300)
+        plt.close(fig)
+    with (out/f"{stem}.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=list(records[0]))
+        writer.writeheader()
+        writer.writerows(records)
+    return stem
+
+
 def run(args):
+    if (args.phase_plot_frequency_GHz is not None
+            and (not np.isfinite(args.phase_plot_frequency_GHz)
+                 or not args.band_GHz[0] <= args.phase_plot_frequency_GHz <= args.band_GHz[1])):
+        raise ValueError("Phase-plot frequency must lie within the peak-search band")
     run_dir = saved_runs._resolve_model_run_directory(args.model_dir)
     record = read_run(run_dir)
     config = resolve_run_config(run_dir)
@@ -384,6 +485,22 @@ def run(args):
                   f"| df={true_df_GHz:.3f} GHz "
                   f"| populated_cells={occupied}/{len(records)}",
                   flush=True)
+        if args.phase_plot_frequency_GHz is not None and name == "tail":
+            grid = np.fft.rfftfreq(len(indices)*args.fft_padding,
+                                   d=dt_ps/1000.)
+            grid = grid[(grid >= args.band_GHz[0]) & (grid <= args.band_GHz[1])]
+            profile, metadata = single_frequency_phase_profile(
+                frequency[selected], differences[selected],
+                predictions[rows][selected],
+                target_GHz=args.phase_plot_frequency_GHz, fft_grid_GHz=grid,
+                phase_bins=args.phase_bins, min_cell_events=args.min_cell_events)
+            stem = plot_single_frequency_phase(
+                out, f"{name}_delta_phase", profile, metadata)
+            summary["results"][f"{name}_delta_phase"]["single_frequency_profile"] = {
+                **metadata, "output_stem": stem}
+            print(f"SINGLE FREQUENCY PHASE | {stem} | "
+                  f"events={metadata['n_frequency_events']}", flush=True)
+
         full_frequency_bins = np.full(len(rows), -1, dtype=np.int64)
         full_frequency_bins[selected] = shared_fbin
         np.savez_compressed(
@@ -423,6 +540,10 @@ def parser():
                    default="product")
     p.add_argument("--frequency-bins", type=int, default=8)
     p.add_argument("--phase-bins", type=int, default=12)
+    p.add_argument("--phase-plot-frequency-GHz", type=float,
+                   help="Also plot tail relative phase at the nearest FFT peak "
+                        "bin to this frequency (GHz); uniform phase bins, "
+                        "mean ± SEM, centered as in the heatmap.")
     p.add_argument("--frequency-binning", choices=("quantile", "uniform"),
                    default="quantile")
     p.add_argument("--phase-binning", choices=("uniform", "quantile"),
