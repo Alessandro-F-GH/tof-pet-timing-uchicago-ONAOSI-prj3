@@ -323,22 +323,59 @@ def plot_single_frequency_phase(out, tag, records, metadata):
         r["sem_prediction_ps"] if r["included_in_plot"]
         and r["sem_prediction_ps"] is not None else np.nan
         for r in records], float)
-    with plt.rc_context({"font.size": 8, "axes.labelsize": 8,
-                         "xtick.labelsize": 8, "ytick.labelsize": 8,
-                         "pdf.fonttype": 42}):
-        fig, ax = plt.subplots(figsize=(3.45, 2.35), constrained_layout=True)
-        ax.axhline(0, color="0.5", linestyle="--", linewidth=0.8, zorder=1)
+    from matplotlib.ticker import MaxNLocator
+
+    style = {
+        "font.family": "serif",
+        "font.serif": ["Times New Roman", "STIXGeneral", "DejaVu Serif"],
+        "mathtext.fontset": "stix",
+        "font.size": 9,
+        "axes.labelsize": 9,
+        "axes.linewidth": 0.65,
+        "xtick.labelsize": 8,
+        "ytick.labelsize": 8,
+        "xtick.major.size": 3,
+        "ytick.major.size": 3,
+        "xtick.major.width": 0.65,
+        "ytick.major.width": 0.65,
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+    }
+    with plt.rc_context(style):
+        fig, ax = plt.subplots(figsize=(3.45, 2.4), constrained_layout=True)
+
+        # Symmetric, data-driven limits make positive and negative corrections
+        # directly comparable, including the displayed uncertainty.
+        extent = np.abs(means) + np.where(np.isfinite(sem), sem, 0.0)
+        limit = float(np.nanmax(extent))
+        limit = 1.08*limit if limit > 0 else 1.0
+        locator = MaxNLocator(nbins=6, symmetric=True,
+                              steps=[1, 2, 2.5, 5, 10])
+        ticks = locator.tick_values(-limit, limit)
+        ax.set_ylim(float(ticks[0]), float(ticks[-1]))
+        ax.set_yticks(ticks)
+        ax.set_axisbelow(True)
+        ax.grid(axis="y", color="0.88", linewidth=0.45)
+        ax.axhline(0, color="0.38", linestyle=(0, (4, 3)),
+                   linewidth=0.75, zorder=2)
+
         # NaNs break the line at low-count bins; no interpolation across gaps.
-        ax.plot(x, means, marker="o", markersize=3, linewidth=1.1,
-                color="#2166ac", zorder=3)
+        ink = "#24547a"
         valid_error = np.isfinite(means) & np.isfinite(sem)
         ax.errorbar(x[valid_error], means[valid_error], yerr=sem[valid_error],
-                    fmt="none", ecolor="#2166ac", elinewidth=0.8,
-                    capsize=2, zorder=2)
+                    fmt="none", ecolor=ink, elinewidth=0.8,
+                    capsize=2, capthick=0.8, zorder=3)
+        ax.plot(x, means, marker="o", markersize=3.8, linewidth=1.1,
+                color=ink, markerfacecolor="white", markeredgecolor=ink,
+                markeredgewidth=0.95, zorder=4)
         ax.set(xlim=(-180, 180), xticks=[-180, -90, 0, 90, 180],
-               xlabel="Relative phase (degrees)",
-               ylabel="Mean prediction deviation (ps)")
-        ax.grid(axis="y", alpha=0.2, linewidth=0.6)
+               xlabel=r"Relative phase, $\Delta\psi$ (deg)",
+               ylabel="Centered mean prediction (ps)")
+        ax.tick_params(direction="out", top=False, right=False, pad=3)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color("0.2")
+        ax.spines["bottom"].set_color("0.2")
         fig.savefig(out/f"{stem}.pdf")
         fig.savefig(out/f"{stem}.png", dpi=300)
         plt.close(fig)
