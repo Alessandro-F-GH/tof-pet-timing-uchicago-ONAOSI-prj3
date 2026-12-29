@@ -349,7 +349,83 @@ def plot_single_frequency_phase(out, tag, records, metadata):
     return stem
 
 
+
+def run_saved_events(args):
+    """Replot saved joint spectral events without accessing any ML cache."""
+    if args.phase_plot_frequency_GHz is None:
+        raise ValueError("--saved-events requires --phase-plot-frequency-GHz")
+    target = float(args.phase_plot_frequency_GHz)
+    if not np.isfinite(target) or target <= 0:
+        raise ValueError("Phase-plot frequency must be positive and finite")
+    source = args.saved_events.expanduser().resolve()
+    with np.load(source, allow_pickle=False) as data:
+        required = ("joint_peak_frequency_GHz", "delta_phase_rad",
+                    "saved_prediction_ps", "selected")
+        missing = [key for key in required if key not in data.files]
+        if missing:
+            raise ValueError(f"Missing fields in joint event file: {missing}")
+        frequency = np.asarray(data[required[0]], float)
+        phase = np.asarray(data[required[1]], float)
+        prediction = np.asarray(data[required[2]], float)
+        selected = np.asarray(data[required[3]], bool)
+    if (frequency.ndim != 1 or frequency.shape != phase.shape
+            or frequency.shape != prediction.shape
+            or frequency.shape != selected.shape or not selected.any()):
+        raise ValueError("Invalid or empty saved joint event arrays")
+
+    window = source.stem.removesuffix("_joint_events")
+    summary_path = source.with_name("summary.json")
+    # Prefer the original FFT grid when the associated summary is available.
+    # Otherwise use the nearest observed peak bin, and record that fallback.
+    grid = np.unique(frequency[np.isfinite(frequency)])
+    grid_source = "observed_peak_frequencies"
+    if summary_path.is_file():
+        with summary_path.open(encoding="utf-8") as file:
+            summary = json.load(file)
+        details = summary.get("results", {}).get(f"{window}_delta_phase", {})
+        resolution = details.get("frequency_resolution_GHz")
+        padding = summary.get("fft_padding")
+        band = summary.get("band_GHz")
+        if resolution is not None and padding is not None and band is not None:
+            low, high = map(float, band)
+            step = float(resolution)/float(padding)
+            if not np.isfinite(step) or step <= 0 or not low <= target <= high:
+                raise ValueError("Invalid saved FFT grid or target outside saved band")
+            first = int(np.ceil(low/step-1e-10))
+            last = int(np.floor(high/step+1e-10))
+            if first > last:
+                raise ValueError("Saved frequency band contains no FFT bins")
+            nearest = int(np.clip(np.floor(target/step+0.5), first, last))
+            grid = np.asarray([nearest*step])
+            grid_source = "saved_fft_grid"
+    if grid_source == "observed_peak_frequencies":
+        if not len(grid) or not grid.min() <= target <= grid.max():
+            raise ValueError("Target outside observed frequency range; "
+                             "provide the original summary.json")
+        print("No saved FFT grid metadata; using the nearest observed peak bin.",
+              flush=True)
+
+    records, metadata = single_frequency_phase_profile(
+        frequency[selected], phase[selected], prediction[selected],
+        target_GHz=target, fft_grid_GHz=grid, phase_bins=args.phase_bins,
+        min_cell_events=args.min_cell_events)
+    metadata.update({"source_saved_events": str(source),
+                     "frequency_grid_source": grid_source})
+    out = args.output_root.expanduser().resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    stem = plot_single_frequency_phase(
+        out, f"{window}_delta_phase", records, metadata)
+    (out/f"{stem}.json").write_text(
+        json.dumps(metadata, indent=2, allow_nan=False), encoding="utf-8")
+    print(f"SINGLE FREQUENCY PHASE | {stem} | "
+          f"frequency={metadata['resolved_fft_frequency_GHz']:.6f} GHz | "
+          f"events={metadata['n_frequency_events']}", flush=True)
+    return metadata
+
+
 def run(args):
+    if args.saved_events is not None:
+        return run_saved_events(args)
     if (args.phase_plot_frequency_GHz is not None
             and (not np.isfinite(args.phase_plot_frequency_GHz)
                  or not args.band_GHz[0] <= args.phase_plot_frequency_GHz <= args.band_GHz[1])):
@@ -528,7 +604,11 @@ def run(args):
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--model-dir", type=Path, required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--model-dir", type=Path)
+    source.add_argument("--saved-events", type=Path,
+                        help="Saved *_joint_events.npz; replot one frequency "
+                             "without model or waveform cache.")
     p.add_argument("--cache-root", type=Path)
     p.add_argument("--artifact-root", type=Path)
     p.add_argument("--output-root", type=Path, required=True)
