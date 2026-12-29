@@ -306,12 +306,13 @@ def single_frequency_phase_profile(frequency, phase, prediction, *, target_GHz,
     return records, metadata
 
 
-def plot_single_frequency_phase(out, tag, records, metadata):
+def plot_single_frequency_phase(out, tag, records, metadata, *, show_error_bars=False):
     """Save a compact single-column figure and its phase-bin statistics."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    metadata["error_bars_shown"] = bool(show_error_bars)
     frequency = metadata["resolved_fft_frequency_GHz"]
     stem = f"{tag}_at_{frequency:.6f}".rstrip("0").rstrip(".").replace(".", "p")
     stem += "GHz"
@@ -346,7 +347,9 @@ def plot_single_frequency_phase(out, tag, records, metadata):
 
         # Symmetric, data-driven limits make positive and negative corrections
         # directly comparable, including the displayed uncertainty.
-        extent = np.abs(means) + np.where(np.isfinite(sem), sem, 0.0)
+        extent = np.abs(means)
+        if show_error_bars:
+            extent = extent + np.where(np.isfinite(sem), sem, 0.0)
         limit = float(np.nanmax(extent))
         limit = 1.08*limit if limit > 0 else 1.0
         locator = MaxNLocator(nbins=6, symmetric=True,
@@ -361,10 +364,11 @@ def plot_single_frequency_phase(out, tag, records, metadata):
 
         # NaNs break the line at low-count bins; no interpolation across gaps.
         ink = "#24547a"
-        valid_error = np.isfinite(means) & np.isfinite(sem)
-        ax.errorbar(x[valid_error], means[valid_error], yerr=sem[valid_error],
-                    fmt="none", ecolor=ink, elinewidth=0.8,
-                    capsize=2, capthick=0.8, zorder=3)
+        if show_error_bars:
+            valid_error = np.isfinite(means) & np.isfinite(sem)
+            ax.errorbar(x[valid_error], means[valid_error], yerr=sem[valid_error],
+                        fmt="none", ecolor=ink, elinewidth=0.8,
+                        capsize=2, capthick=0.8, zorder=3)
         ax.plot(x, means, marker="o", markersize=3.8, linewidth=1.1,
                 color=ink, markerfacecolor="white", markeredgecolor=ink,
                 markeredgewidth=0.95, zorder=4)
@@ -451,7 +455,8 @@ def run_saved_events(args):
     out = args.output_root.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     stem = plot_single_frequency_phase(
-        out, f"{window}_delta_phase", records, metadata)
+        out, f"{window}_delta_phase", records, metadata,
+        show_error_bars=args.phase_plot_error_bars)
     (out/f"{stem}.json").write_text(
         json.dumps(metadata, indent=2, allow_nan=False), encoding="utf-8")
     print(f"SINGLE FREQUENCY PHASE | {stem} | "
@@ -608,7 +613,8 @@ def run(args):
                 target_GHz=args.phase_plot_frequency_GHz, fft_grid_GHz=grid,
                 phase_bins=args.phase_bins, min_cell_events=args.min_cell_events)
             stem = plot_single_frequency_phase(
-                out, f"{name}_delta_phase", profile, metadata)
+                out, f"{name}_delta_phase", profile, metadata,
+                show_error_bars=args.phase_plot_error_bars)
             summary["results"][f"{name}_delta_phase"]["single_frequency_profile"] = {
                 **metadata, "output_stem": stem}
             print(f"SINGLE FREQUENCY PHASE | {stem} | "
@@ -660,7 +666,10 @@ def parser():
     p.add_argument("--phase-plot-frequency-GHz", type=float,
                    help="Also plot tail relative phase at the nearest FFT peak "
                         "bin to this frequency (GHz); uniform phase bins, "
-                        "mean ± SEM, centered as in the heatmap.")
+                        "mean centered as in the heatmap.")
+    p.add_argument("--phase-plot-error-bars", action="store_true",
+                   help="Show SEM error bars on the single-frequency plot "
+                        "(SEM is always saved in the CSV).")
     p.add_argument("--frequency-binning", choices=("quantile", "uniform"),
                    default="quantile")
     p.add_argument("--phase-binning", choices=("uniform", "quantile"),
